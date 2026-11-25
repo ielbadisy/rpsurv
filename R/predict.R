@@ -6,6 +6,10 @@ rp_inv_link <- function(scale) {
   )
 }
 
+# Event times, or for interval-censored fits the finite endpoints of the rows with an event.
+#' @keywords internal
+rp_evtimes <- function(object) c(object$time[object$status > 0], object$time2[object$status == 3])
+
 #' @keywords internal
 rp_predict_design <- function(object, cov_i, log_times) {
   cov_rep <- cov_i[rep(1L, length(log_times)), , drop = FALSE]
@@ -223,7 +227,7 @@ predict.rpsurv <- function(object, newdata = NULL, newdata0 = NULL, times = NULL
   z <- stats::qnorm(0.975)
 
   if (is.null(times)) {
-    times <- seq(min(object$time[object$status == 1]), max(object$time), length.out = 100)
+    times <- seq(min(rp_evtimes(object)), max(object$time, object$time2), length.out = 100)
   }
   rp_check_times(times)
   log_times <- log(times)

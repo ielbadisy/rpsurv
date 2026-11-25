@@ -4,13 +4,17 @@
 #' @param type `"coxsnell"` (Cox-Snell residuals, `r_i = H(stop_i) - H(entry_i)`),
 #'   `"martingale"` (`status_i - r_i`), or `"deviance"` (the usual signed
 #'   transform of the martingale residual, roughly symmetric around 0 for a
-#'   well-fitting model).
+#'   well-fitting model). Not available for interval-censored fits (an error).
 #' @param ... unused.
 #' @return numeric vector of residuals, one per observation used to fit the model.
 #' @importFrom stats residuals
 #' @export
 residuals.rpsurv <- function(object, type = c("coxsnell", "martingale", "deviance"), ...) {
   type <- match.arg(type)
+  if (isTRUE(object$ic)) {
+    stop("residuals are not available for interval-censored fits: the event time, and so H(t), is unknown",
+         call. = FALSE)
+  }
   eta <- as.numeric(object$X %*% object$coefficients)
   H <- rp_cumhaz(eta, object$scale)
   if (any(object$has_entry > 0)) {
@@ -101,6 +105,9 @@ coxsnellplot <- function(object, col = "black", ref.col = "grey50", ...) {
 #'   estimator, computed on a fine time grid). A mean of `S(t | x_i)` from
 #'   time 0 would not be comparable, because subjects enter the sample only
 #'   after surviving to their entry time.
+#' * Interval-censored data: the Turnbull (1976) nonparametric maximum likelihood estimate (from
+#'   [survival::survfit()]) replaces Kaplan-Meier, labelled `"Turnbull"` unless `labels` is given;
+#'   the model curve is the mean of the predicted survival curves.
 #'
 #' @param object a fitted `"rpsurv"` object.
 #' @param by optional grouping: the name of a variable of the model
@@ -182,14 +189,20 @@ kmcompareplot <- function(object, by = NULL, col = NULL, n_grid = 200, legend = 
   col_md <- if (k == 1L) col[min(2L, length(col))] else col_km
 
   counting <- any(object$has_entry > 0)
-  tmax <- max(object$time)
+  ic <- isTRUE(object$ic)
+  if (ic && missing(labels)) labels[1L] <- "Turnbull"
+  tmax <- max(object$time, object$time2)
   grid <- seq(0, tmax, length.out = n_grid + 1L)
 
   rp_empty_plot(c(0, tmax), c(0, 1), "Time", "Survival probability", list(...))
   out <- vector("list", k)
   for (i in seq_len(k)) {
     idx <- groups[[i]]
-    sf <- if (counting) {
+    sf <- if (ic) {
+      st <- object$status[idx]
+      survival::survfit(survival::Surv(ifelse(st == 2, NA, object$time[idx]),
+                                       ifelse(st == 0, NA, object$time2[idx]), type = "interval2") ~ 1)
+    } else if (counting) {
       survival::survfit(survival::Surv(object$entry[idx], object$time[idx], object$status[idx]) ~ 1)
     } else {
       survival::survfit(survival::Surv(object$time[idx], object$status[idx]) ~ 1)

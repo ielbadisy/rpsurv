@@ -48,6 +48,9 @@ rpcr <- function(formula, data, cause = 1, df = 4, knots = NULL, tve = NULL, tve
   labs <- attr(stats::terms(formula, data = data), "term.labels")
   mf <- stats::model.frame(formula, data)
   Y <- stats::model.response(mf)
+  if (inherits(Y, "Surv") && attr(Y, "type") %in% c("interval", "left")) {
+    stop("rpcr() does not support interval-censored data", call. = FALSE)
+  }
   if (!inherits(Y, "Surv") || attr(Y, "type") != "mright") {
     stop("the response must be Surv(time, status) with `status` a factor (first level censoring)",
          call. = FALSE)

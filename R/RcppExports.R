@@ -39,3 +39,22 @@ rp_negloglik_grad_cpp <- function(beta, X, dX, Xentry, hasEntry, logtime, status
     .Call(`_rpsurv_rp_negloglik_grad_cpp`, beta, X, dX, Xentry, hasEntry, logtime, status, scale, weights)
 }
 
+#' Negative log-likelihood and gradient for an interval-censored Royston-Parmar model
+#'
+#' Each row is exact (f(t1)), right-censored (S(t1)), left-censored
+#' (1 - S(t1)) or interval-censored (S(t1) - S(t2)), on any of the three scales.
+#'
+#' @param beta parameter vector.
+#' @param X design matrix for eta at t1.
+#' @param dX design matrix for d(eta)/d(log t) at t1 (used for exact rows).
+#' @param X2 design matrix for eta at t2 (used for interval rows).
+#' @param type row type: 0 right, 1 exact, 2 left, 3 interval-censored.
+#' @param logtime log t1.
+#' @param scale integer scale code: 0 = PH, 1 = PO, 2 = probit.
+#' @param weights case weights, multiplying each row's log-likelihood term.
+#' @return a list with `value` (negative log-likelihood) and `gradient`.
+#' @keywords internal
+rp_ic_negloglik_grad_cpp <- function(beta, X, dX, X2, type, logtime, scale, weights) {
+    .Call(`_rpsurv_rp_ic_negloglik_grad_cpp`, beta, X, dX, X2, type, logtime, scale, weights)
+}
+

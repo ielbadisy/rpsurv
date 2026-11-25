@@ -95,6 +95,11 @@ print.rpsurv <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
       if (!is.null(x$nle)) paste0("   Non-linear effect: ", paste(x$nle, collapse = ", ")),
       "\n", sep = "")
   if (isTRUE(x$counting)) cat("Data: counting-process (left truncation / time-varying covariates)\n")
+  if (isTRUE(x$ic)) {
+    k <- tabulate(x$status + 1L, 4L)
+    cat("Data: interval-censored (", k[2L], " exact, ", k[1L], " right-, ", k[3L], " left-, ", k[4L],
+        " interval-censored)\n", sep = "")
+  }
   cat("n = ", x$n, ", number of events = ", x$nevent, rp_na_note(x$na.action), "\n", sep = "")
   cat("Log-likelihood = ", rp_fmt_fit(x$loglik), ", AIC = ", rp_fmt_fit(AIC(x)), "\n", sep = "")
   invisible(x)
