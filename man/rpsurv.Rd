@@ -115,8 +115,10 @@ returns g(x) - g(ref).
 \section{Interval-censored data}{
 With \code{Surv(L, R, type = "interval2")} each row is an exact event (\code{L == R}), right-censored
 (\code{R} is \code{NA} or \code{Inf}), left-censored (\code{L} is \code{NA} or 0) or interval-censored (\verb{0 < L < R < Inf}),
-and the rows may be mixed. With eta(t) the linear predictor on the model scale (on the default
-hazard scale the log cumulative hazard, eta(t) = s(log t; gamma) + x beta, so
+and the rows may be mixed. Rows with interval (0, Inf] (\code{L} is \code{NA} or 0 and \code{R} is \code{NA} or \code{Inf})
+carry no information: they are dropped with a warning giving their number, and are not counted
+in \code{n} or among the rows deleted for missing values. With eta(t) the linear predictor on the model
+scale (on the default hazard scale the log cumulative hazard, eta(t) = s(log t; gamma) + x beta, so
 S(t) = exp(-exp(eta(t)))), the log-likelihood contributions are log f(t), log S(L),
 log(1 - S(R)) and log(S(L) - S(R)) (Finkelstein, 1986), each with its analytic gradient. All three
 \code{scale}s, \code{tve}, \code{nle}, \code{knots} and \code{weights} work as with right-censored data. A model with

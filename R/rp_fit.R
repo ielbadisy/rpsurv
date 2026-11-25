@@ -140,8 +140,10 @@ rp_start_values <- function(time, status, p, scale, max_n = 20000L) {
 #' # Interval-censored data
 #' With `Surv(L, R, type = "interval2")` each row is an exact event (`L == R`), right-censored
 #' (`R` is `NA` or `Inf`), left-censored (`L` is `NA` or 0) or interval-censored (`0 < L < R < Inf`),
-#' and the rows may be mixed. With eta(t) the linear predictor on the model scale (on the default
-#' hazard scale the log cumulative hazard, eta(t) = s(log t; gamma) + x beta, so
+#' and the rows may be mixed. Rows with interval (0, Inf] (`L` is `NA` or 0 and `R` is `NA` or `Inf`)
+#' carry no information: they are dropped with a warning giving their number, and are not counted
+#' in `n` or among the rows deleted for missing values. With eta(t) the linear predictor on the model
+#' scale (on the default hazard scale the log cumulative hazard, eta(t) = s(log t; gamma) + x beta, so
 #' S(t) = exp(-exp(eta(t)))), the log-likelihood contributions are log f(t), log S(L),
 #' log(1 - S(R)) and log(S(L) - S(R)) (Finkelstein, 1986), each with its analytic gradient. All three
 #' `scale`s, `tve`, `nle`, `knots` and `weights` work as with right-censored data. A model with
@@ -201,7 +203,7 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
   w <- eval(substitute(weights), data, parent.frame())
   scale_code <- rp_scale_code(scale)
 
-  mf <- stats::model.frame(formula, data)
+  mf <- stats::model.frame(formula, data, na.action = stats::na.pass)
   resp <- stats::model.response(mf)
   if (!inherits(resp, "Surv")) stop("LHS of `formula` must be a Surv() object", call. = FALSE)
   ic <- attr(resp, "type") %in% c("interval", "left")
@@ -209,6 +211,15 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
     stop("`formula` must use Surv(time, status), Surv(start, stop, status) or interval-censored ",
          "Surv(L, R, type = \"interval2\")", call. = FALSE)
   }
+  # (0, Inf] rows go before na.omit(), so they are not counted as missing; `keep` then also aligns
+  # `weights` and the raw covariates with the frame
+  keep <- if (attr(resp, "type") == "interval") !rp_ic_void(resp) else rep(TRUE, nrow(mf))
+  if (!all(keep)) {
+    warning(sprintf("%d row(s) with censoring interval (0, Inf] carry no information and were dropped",
+                    sum(!keep)), call. = FALSE)
+  }
+  mf <- `attr<-`(stats::na.omit(mf[keep, , drop = FALSE]), "terms", attr(mf, "terms"))
+  resp <- stats::model.response(mf)
   counting <- attr(resp, "type") == "counting"
   time2 <- NULL
   if (ic) {
@@ -225,6 +236,7 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
     status <- resp[, 2L]
   }
   if (is.null(w)) w <- rep(1, length(time)) else {
+    w <- w[keep]
     if (length(na <- attr(mf, "na.action"))) w <- w[-as.integer(na)]
     if (length(w) != length(time) || any(!is.finite(w) | w < 0)) {
       stop("`weights` must be finite, non-negative and one per row of `data`", call. = FALSE)
@@ -260,7 +272,7 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
     cov_data <- as.data.frame(mm[, colnames(mm) != "(Intercept)", drop = FALSE],
                               optional = TRUE)
     cov_vars <- tryCatch({
-      v <- stats::get_all_vars(cov_tt, data)
+      v <- stats::get_all_vars(cov_tt, data)[keep, , drop = FALSE]
       na_rows <- attr(mf, "na.action")
       if (length(na_rows)) v <- v[-as.integer(na_rows), , drop = FALSE]
       if (nrow(v) == nrow(cov_data)) v else NULL
@@ -444,6 +456,7 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
 rp_ic_response <- function(y) {
   if (attr(y, "type") == "left") return(list(type = ifelse(y[, 2L] == 1, 1, 2), t1 = y[, 1L], t2 = y[, 1L]))
   ty <- y[, 3L]; t1 <- y[, 1L]; t2 <- y[, 2L]
+  ty[ty == 3 & t2 == Inf] <- 0
   l0 <- ty == 3 & t1 <= 0
   ty[l0] <- 2; t1[l0] <- t2[l0]
   t2[ty != 3] <- t1[ty != 3]
@@ -452,6 +465,14 @@ rp_ic_response <- function(y) {
          call. = FALSE)
   }
   list(type = as.numeric(ty), t1 = t1, t2 = t2)
+}
+
+# Rows of an interval-type Surv carrying no information: (0, Inf], coded right-censored at 0, as
+# (0, Inf) interval-censored, or as NA when L is NA and R is NA or Inf
+#' @keywords internal
+rp_ic_void <- function(y) {
+  t1 <- y[, 1L]; s <- y[, 3L]
+  (is.na(t1) & is.na(s) | t1 <= 0 & (s == 0 | s == 3 & y[, 2L] == Inf)) %in% TRUE
 }
 
 # For a `tve` / `nle` name that is a factor, list its design columns.

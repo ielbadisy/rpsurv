@@ -139,6 +139,26 @@ test_that("methods work for interval-censored fits, or stop clearly", {
   expect_error(plot(f, type = "coxsnell"), "interval-censored")
   d$st <- factor(ifelse(is.na(d$R), 0, 1), 0:2)
   expect_error(rpcr(survival::Surv(L, R, type = "interval2") ~ x, d), "interval-censored")
-  expect_error(rpsurv(survival::Surv(L, R, type = "interval2") ~ x, transform(d, L = ifelse(is.na(R), 0, L))),
-               "> 0")
+})
+
+test_that("(0, Inf] rows are dropped with a warning, as if fitted on the subset", {
+  set.seed(5)
+  d <- ic_sim(200, nexact = 10); d$w <- stats::runif(200)
+  d$L[1:3] <- 0; d$R[1:3] <- NA; d$R[4] <- Inf; d$L[4:5] <- d$R[5] <- NA; d$x[6] <- NA
+  fm <- survival::Surv(L, R, type = "interval2") ~ x + z
+  expect_warning(f <- rpsurv(fm, d, df = 3, weights = w), "^5 row\\(s\\) with censoring interval \\(0, Inf\\]")
+  g <- rpsurv(fm, d[-(1:5), ], df = 3, weights = w)
+  ex <- c("call", "na.action")
+  expect_equal(f[setdiff(names(f), ex)], g[setdiff(names(g), ex)])
+  expect_equal(c(f$n, length(f$na.action)), c(194L, 1L))
+  expect_equal(c(nobs(logLik(f)), AIC(f), f$nevent), c(nobs(logLik(g)), AIC(g), g$nevent))
+  nd <- data.frame(x = c(-1, 1), z = 0:1)
+  expect_equal(predict(f, nd, se.fit = TRUE), predict(g, nd, se.fit = TRUE))
+  # Surv(type = "interval"): (0, Inf) with event 3 is void too, (L, Inf) with event 3 right-censored
+  d <- transform(d, t1 = ifelse(is.na(L), 0, L), t2 = ifelse(is.na(R), Inf, R),
+                 ev = 3 - 2 * (L == R) %in% TRUE)
+  expect_warning(fi <- rpsurv(survival::Surv(t1, t2, ev, type = "interval") ~ x + z, d, df = 3, weights = w),
+                 "^5 row")
+  expect_equal(fi$loglik, g$loglik)
+  expect_equal(coef(fi), coef(g))
 })
