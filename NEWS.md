@@ -1,3 +1,7 @@
+# rpsurv 0.8.10
+
+* `tvecurve()` works for a time-varying effect of a factor level, such as `tve = "size>50"`. The level's indicator column was renamed (`size.50`) when the prediction profile was built, so `type = "hr"` stopped with "non-conformable arguments". Column names are now matched literally, also for `type = "link"` and for a covariate with a non-linear effect.
+
 # rpsurv 0.8.9
 
 * `rpsurv()` and `rpcr()` gain `nle.knots =`, a list naming all knots of the non-linear effect spline per covariate, which overrides `nle.df`. The default knots sit at centiles of the covariate, so they move between multiply imputed data sets and the spline coefficients then mean something different in each; fixed knots give the same basis everywhere, so the coefficients can be pooled with Rubin's rules. Default output is unchanged.
