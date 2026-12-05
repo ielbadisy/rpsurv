@@ -1,3 +1,7 @@
+# rpsurv 0.8.11
+
+* `predict()` gains `marginal =` for `type = "survival"` and `"sdiff"`: the standardised survival curve (or survival difference), the mean over the rows of `newdata` (and `newdata0`) at each time, with a delta-method 95% interval that treats the rows as fixed, as `rmstdiff(marginal = TRUE)` does. Limits of the survival curve are on the log(-log) scale, so they stay within (0, 1). Default output is unchanged.
+
 # rpsurv 0.8.10
 
 * `tvecurve()` works for a time-varying effect of a factor level, such as `tve = "size>50"`. The level's indicator column was renamed (`size.50`) when the prediction profile was built, so `type = "hr"` stopped with "non-conformable arguments". Column names are now matched literally, also for `type = "link"` and for a covariate with a non-linear effect.
