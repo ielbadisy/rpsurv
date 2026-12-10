@@ -38,14 +38,19 @@ rp_term_df <- function(df, var, arg) {
   as.integer(k)
 }
 
-rp_start_values <- function(time, status, p, scale, max_n = 20000L) {
+# Start values: regress the link of the Kaplan-Meier curve on log time. With delayed entry the
+# Kaplan-Meier must use the entry times too: ignoring them overstates early survival, and the fit can
+# then stop short of the maximum.
+rp_start_values <- function(time, status, p, scale, max_n = 20000L, entry = NULL) {
   beta0 <- rep(0, p)
   if (length(time) > max_n) {
     idx <- as.integer(seq.int(1L, length(time), length.out = max_n))
     time <- time[idx]
     status <- status[idx]
+    entry <- entry[idx]
   }
-  sf <- survival::survfit(survival::Surv(time, status) ~ 1)
+  sf <- if (any(entry > 0)) survival::survfit(survival::Surv(entry, time, status) ~ 1)
+        else survival::survfit(survival::Surv(time, status) ~ 1)
   keep <- sf$surv > 0 & sf$surv < 1 & sf$time > 0
   if (sum(keep) >= 2L) {
     link <- rp_link_fun(scale)
@@ -356,7 +361,12 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
   X2 <- if (ic) rp_design(log(time2), cov_data, knots, tve, tve_knots, nle, nle_knots)$X
   # start values from midpoint imputation of the censoring intervals
   tm <- if (ic) ifelse(status == 3, (time + time2) / 2, ifelse(status == 2, time / 2, time)) else time
-  beta0 <- rp_start_values(tm, as.numeric(status > 0), p, scale)
+  beta0 <- rp_start_values(tm, as.numeric(status > 0), p, scale, entry = if (!ic) entry)
+  # With delayed entry the likelihood can have several local maxima (the baseline below the
+  # earliest entries is weakly identified): also start from the Kaplan-Meier that ignores entry,
+  # and keep the better fit
+  starts <- list(beta0)
+  if (!ic && any(has_entry > 0)) starts[[2L]] <- rp_start_values(tm, as.numeric(status > 0), p, scale)
 
   # Optimise over gamma = T^{-1} beta, with T chosen so that the working
   # design X %*% T is orthogonal with unit-RMS columns. eta is linear in
@@ -371,7 +381,6 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
   dZ <- dX %*% Tm
   Zentry <- Xentry %*% Tm
   Z2 <- if (ic) X2 %*% Tm
-  gamma0 <- drop(solve(Tm, beta0))
 
   # optim() calls fn() then gr() at the same trial point on every BFGS step;
   # cache the (fused) C++ call so each point is only evaluated once
@@ -388,8 +397,9 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
   gradient  <- function(gamma) evaluate(gamma)$gradient
 
   opt_control <- utils::modifyList(list(maxit = 500, reltol = 1e-10), control)
-  fit <- stats::optim(gamma0, negloglik, gradient, method = "BFGS",
-                       control = opt_control, hessian = TRUE)
+  fits <- lapply(starts, function(b0) stats::optim(drop(solve(Tm, b0)), negloglik, gradient,
+                                                   method = "BFGS", control = opt_control, hessian = TRUE))
+  fit <- fits[[which.min(vapply(fits, `[[`, 0, "value"))]]
   if (fit$convergence != 0L) {
     warning(sprintf(
       "optim() did not converge (code %d%s): the estimates may not maximise the likelihood. Try a larger `control = list(maxit = )` or fewer spline df.",

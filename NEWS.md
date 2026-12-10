@@ -1,3 +1,8 @@
+# rpsurv 0.9.1
+
+* Left-truncated (counting-process) fits: starting values now come from the Kaplan-Meier estimate with delayed entry, and the fit is also run from the previous starting values, keeping the higher likelihood. With delayed entry the likelihood can have several local maxima, because the baseline below the earliest entry times is weakly identified; previously some fits stopped at a lower maximum (up to 1 log-likelihood unit lower in simulated data with early entries), with a non-positive-definite Hessian. Fits without delayed entry are unchanged.
+* `summary()` prints the spline coefficients of `nle` and `tve` terms in their own block, without `exp(coef)`, as for the baseline spline. Previously they were mixed with the covariate effects, where `exp()` of a large spline coefficient (e.g. 1e34 or `Inf`) pushed the table into scientific notation. Use `nlecurve()` and `tvecurve()` to read these terms.
+
 # rpsurv 0.9.0
 
 * `rpsurv()` fits interval-censored data: `Surv(L, R, type = "interval2")`, `Surv(time, time2, event, type = "interval")` or `Surv(time, event, type = "left")`, with exact, right-censored (`R` is `NA` or `Inf`), left-censored (`L` is `NA` or 0) and interval-censored rows mixed freely. The rows contribute f(t), S(L), 1 - S(R) and S(L) - S(R) (Finkelstein, 1986), evaluated with their analytic gradient in C++, on all three scales and with `tve`, `nle`, `knots` and `weights`. Default knots are centiles of the log of every finite endpoint of the rows with an event (exact times, upper bounds of left-censored rows, both bounds of interval-censored rows), so exact and right-censored rows alone give the right-censored fit exactly.
