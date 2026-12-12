@@ -9,7 +9,7 @@
   newdata = NULL,
   newdata0 = NULL,
   times = NULL,
-  type = c("survival", "hazard", "cumhaz", "link", "hr", "sdiff"),
+  type = c("survival", "hazard", "cumhaz", "link", "hr", "sdiff", "rmst"),
   se.fit = FALSE,
   marginal = FALSE,
   ...
@@ -34,10 +34,11 @@ profile for \code{type \%in\% c("hr", "sdiff")}, with the same number of
 rows as \code{newdata}. Required (and only used) for those two types.}
 
 \item{times}{numeric vector of times at which to predict. Defaults to
-a grid over the observed follow-up.}
+a grid over the observed follow-up. For \code{type = "rmst"}, the restriction
+time(s), which must be given.}
 
 \item{type}{one of \code{"survival"}, \code{"hazard"}, \code{"cumhaz"}, \code{"link"},
-\code{"hr"} or \code{"sdiff"}.
+\code{"hr"}, \code{"sdiff"} or \code{"rmst"}.
 \describe{
 \item{\code{"hr"}}{The model-implied instantaneous hazard ratio,
 \code{hazard(newdata) / hazard(newdata0)}, computed as the ratio of
@@ -47,24 +48,28 @@ under a time-varying effect (\code{tve}), where the naive
 general.}
 \item{\code{"sdiff"}}{The survival difference,
 \code{survival(newdata) - survival(newdata0)}.}
+\item{\code{"rmst"}}{The restricted mean survival time of each profile, the
+integral of its survival curve from 0 to each value of \code{times}
+(trapezoidal rule on 200 points, as in \code{\link[=rmstdiff]{rmstdiff()}}, which gives the
+difference between two profiles).}
 }}
 
 \item{se.fit}{logical; if \code{TRUE}, adds \code{lower}/\code{upper} 95\% confidence
 limits via the delta method: on the linear-predictor scale for
 \code{"survival"}/\code{"cumhaz"}/\code{"link"}; on the log scale for \code{"hazard"}/
 \code{"hr"} (so limits stay positive); on the natural scale for
-\code{"sdiff"}.}
+\code{"sdiff"} and \code{"rmst"}.}
 
-\item{marginal}{logical; if \code{TRUE} (only for \code{type = "survival"} or
-\code{"sdiff"}), return the marginal (standardised) curve, the mean over the
+\item{marginal}{logical; if \code{TRUE} (only for \code{type = "survival"},
+\code{"sdiff"} or \code{"rmst"}), return the marginal (standardised) curve, the mean over the
 rows of \code{newdata} (and \code{newdata0}) at each time, as one curve with
 \code{id = 1}. Setting a covariate to one value in every row (for example
 \code{transform(data, trt = 1)} against \code{transform(data, trt = 0)}) gives the
 standardised survival or survival difference over the covariate mix of
 \code{data}. The delta-method standard error treats the rows as fixed, as in
 \code{\link[=rmstdiff]{rmstdiff()}}. Limits of the survival curve are computed on the
-log(-log) scale, so they stay within (0, 1); those of the difference on
-the natural scale.}
+log(-log) scale, so they stay within (0, 1); those of the difference
+and of the restricted mean on the natural scale.}
 
 \item{...}{unused.}
 }
@@ -105,5 +110,8 @@ sd <- predict(fit,
   times = tt, type = "sdiff", se.fit = TRUE
 )
 head(sd)
+
+# restricted mean survival time up to 2 and 4, for each profile
+predict(fit, newdata = data.frame(x1 = 0:1), times = c(2, 4), type = "rmst", se.fit = TRUE)
 }
 }

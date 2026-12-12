@@ -96,7 +96,7 @@ of the baseline hazard and are not individually interpretable, matching
 ``` r
 predict(fit, newdata = data.frame(hormon = c(0, 1)), times = c(500, 1000, 2000), type = "survival")
 #>   id time       est
-#> 1  1  500 0.8287000
+#> 1  1  500 0.8287001
 #> 2  1 1000 0.6284929
 #> 3  1 2000 0.4078290
 #> 4  2  500 0.8776032
@@ -141,15 +141,20 @@ plot(fit_vet, newdata = data.frame(trt = 1, celltype = levels(veteran$celltype))
 linear predictor), or `"hr"` (the instantaneous hazard ratio of
 `newdata` versus `newdata0`, correct under time-varying effects), with
 `se.fit = TRUE` adding delta-method 95% confidence limits for
-`"survival"`, `"cumhaz"`, and `"link"`. `rmstdiff()` gives the
+`"survival"`, `"cumhaz"`, and `"link"`. `type = "rmst"` gives the
+restricted mean survival time of each profile, and `rmstdiff()` the
 difference in restricted mean survival time between two covariate
 profiles, with a delta-method confidence interval:
 
 ``` r
+predict(fit, newdata = data.frame(hormon = 0:1), times = 2000, type = "rmst", se.fit = TRUE)
+#>   id time      est    lower    upper
+#> 1  1 2000 1340.978 1273.989 1407.967
+#> 2  2 2000 1502.570 1420.160 1584.981
 rmstdiff(fit, newdata = data.frame(hormon = 1), newdata0 = data.frame(hormon = 0),
           tau = 2000, se.fit = TRUE)
 #>        est       se    lower    upper
-#> 1 161.5922 53.52856 56.67811 266.5062
+#> 1 161.5922 53.52857 56.67811 266.5062
 ```
 
 ## Time-varying effects (non-proportional hazards)
@@ -163,9 +168,9 @@ fit_tve <- rpsurv(Surv(rectime, censrec) ~ hormon, data = brcancer,
                   df = 4, tve = "hormon", tve.df = 2)
 coef(fit_tve)
 #>     (Intercept)        s(logt)1        s(logt)2        s(logt)3        s(logt)4 
-#>    -19.19831045      2.93107392     -0.42391236      1.32596818     -0.87852652 
+#>    -19.19831047      2.93107393     -0.42391235      1.32596814     -0.87852649 
 #>          hormon hormon:s(logt)1 hormon:s(logt)2 
-#>     -2.34612306      0.32152113      0.03596688
+#>     -2.34612303      0.32152113      0.03596687
 ```
 
 A likelihood-ratio test of `fit_tve` against `fit` (both

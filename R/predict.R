@@ -192,6 +192,32 @@ rp_marginal <- function(object, cov1, cov0, times, se.fit) {
   out
 }
 
+# Restricted mean survival time up to `tau` for each row of cov1 (minus that of cov0 when given), by the
+# trapezoidal rule, with its gradient wrt beta: a weighted sum of the survival gradients. With
+# `marginal`, the mean over rows.
+#' @keywords internal
+rp_rmst <- function(object, cov1, cov0 = NULL, tau, n_grid = 200, se.fit = FALSE, marginal = FALSE) {
+  n <- nrow(cov1)
+  grid <- seq(0, tau, length.out = n_grid)
+  grid[1] <- .Machine$double.eps # avoid log(0) in the design
+  lt <- log(grid); w <- diff(grid)
+  trapw <- c(0, w / 2) + c(w / 2, 0) # standard trapezoidal node weights
+  est <- numeric(n); G <- matrix(0, n, length(object$coefficients)); deta <- vector("list", n)
+  for (i in seq_len(n)) {
+    d1 <- rp_predict_design(object, cov1[i, , drop = FALSE], lt)
+    d0 <- if (!is.null(cov0)) rp_predict_design(object, cov0[i, , drop = FALSE], lt)
+    est[i] <- sum(trapw * (if (is.null(d0)) d1$S else d1$S - d0$S))
+    deta[[i]] <- c(d1$deta, d0$deta)
+    if (se.fit) {
+      g <- rp_grad_surv(d1, object$scale)
+      if (!is.null(d0)) g <- g - rp_grad_surv(d0, object$scale)
+      G[i, ] <- as.numeric(trapw %*% g)
+    }
+  }
+  if (marginal) { est <- mean(est); G <- matrix(colMeans(G), nrow = 1L) }
+  list(est = est, se = if (se.fit) rp_delta_se(G, object$vcov), deta = unlist(deta))
+}
+
 #' Predict from a fitted Royston-Parmar model
 #'
 #' @param object a fitted `"rpsurv"` object.
@@ -209,9 +235,10 @@ rp_marginal <- function(object, cov1, cov0, times, se.fit) {
 #'   profile for `type %in% c("hr", "sdiff")`, with the same number of
 #'   rows as `newdata`. Required (and only used) for those two types.
 #' @param times numeric vector of times at which to predict. Defaults to
-#'   a grid over the observed follow-up.
+#'   a grid over the observed follow-up. For `type = "rmst"`, the restriction
+#'   time(s), which must be given.
 #' @param type one of `"survival"`, `"hazard"`, `"cumhaz"`, `"link"`,
-#'   `"hr"` or `"sdiff"`.
+#'   `"hr"`, `"sdiff"` or `"rmst"`.
 #'   \describe{
 #'     \item{`"hr"`}{The model-implied instantaneous hazard ratio,
 #'       `hazard(newdata) / hazard(newdata0)`, computed as the ratio of
@@ -221,22 +248,26 @@ rp_marginal <- function(object, cov1, cov0, times, se.fit) {
 #'       general.}
 #'     \item{`"sdiff"`}{The survival difference,
 #'       `survival(newdata) - survival(newdata0)`.}
+#'     \item{`"rmst"`}{The restricted mean survival time of each profile, the
+#'       integral of its survival curve from 0 to each value of `times`
+#'       (trapezoidal rule on 200 points, as in [rmstdiff()], which gives the
+#'       difference between two profiles).}
 #'   }
 #' @param se.fit logical; if `TRUE`, adds `lower`/`upper` 95% confidence
 #'   limits via the delta method: on the linear-predictor scale for
 #'   `"survival"`/`"cumhaz"`/`"link"`; on the log scale for `"hazard"`/
 #'   `"hr"` (so limits stay positive); on the natural scale for
-#'   `"sdiff"`.
-#' @param marginal logical; if `TRUE` (only for `type = "survival"` or
-#'   `"sdiff"`), return the marginal (standardised) curve, the mean over the
+#'   `"sdiff"` and `"rmst"`.
+#' @param marginal logical; if `TRUE` (only for `type = "survival"`,
+#'   `"sdiff"` or `"rmst"`), return the marginal (standardised) curve, the mean over the
 #'   rows of `newdata` (and `newdata0`) at each time, as one curve with
 #'   `id = 1`. Setting a covariate to one value in every row (for example
 #'   `transform(data, trt = 1)` against `transform(data, trt = 0)`) gives the
 #'   standardised survival or survival difference over the covariate mix of
 #'   `data`. The delta-method standard error treats the rows as fixed, as in
 #'   [rmstdiff()]. Limits of the survival curve are computed on the
-#'   log(-log) scale, so they stay within (0, 1); those of the difference on
-#'   the natural scale.
+#'   log(-log) scale, so they stay within (0, 1); those of the difference
+#'   and of the restricted mean on the natural scale.
 #' @param ... unused.
 #' @return a long-format data frame with columns `id`, `time`, `est`,
 #'   and optionally `lower`/`upper`.
@@ -267,19 +298,25 @@ rp_marginal <- function(object, cov1, cov0, times, se.fit) {
 #'   times = tt, type = "sdiff", se.fit = TRUE
 #' )
 #' head(sd)
+#'
+#' # restricted mean survival time up to 2 and 4, for each profile
+#' predict(fit, newdata = data.frame(x1 = 0:1), times = c(2, 4), type = "rmst", se.fit = TRUE)
 #' }
 #' @importFrom stats predict
 #' @export
 predict.rpsurv <- function(object, newdata = NULL, newdata0 = NULL, times = NULL,
-                            type = c("survival", "hazard", "cumhaz", "link", "hr", "sdiff"),
+                            type = c("survival", "hazard", "cumhaz", "link", "hr", "sdiff", "rmst"),
                             se.fit = FALSE, marginal = FALSE, ...) {
   type <- match.arg(type)
   z <- stats::qnorm(0.975)
   if (!is.logical(marginal) || length(marginal) != 1L || is.na(marginal)) {
     stop("`marginal` must be TRUE or FALSE", call. = FALSE)
   }
-  if (marginal && !type %in% c("survival", "sdiff")) {
-    stop("`marginal = TRUE` is available for `type = \"survival\"` and `\"sdiff\"` only", call. = FALSE)
+  if (marginal && !type %in% c("survival", "sdiff", "rmst")) {
+    stop("`marginal = TRUE` is available for `type = \"survival\"`, `\"sdiff\"` and `\"rmst\"` only", call. = FALSE)
+  }
+  if (type == "rmst" && is.null(times)) {
+    stop("`type = \"rmst\"` requires `times`, the restriction time(s)", call. = FALSE)
   }
 
   if (is.null(times)) {
@@ -345,6 +382,16 @@ predict.rpsurv <- function(object, newdata = NULL, newdata0 = NULL, times = NULL
   }
 
   newdata <- if (is.null(newdata)) object$cov_data else rp_newdata_cov(object, newdata)
+  if (type == "rmst") {
+    m <- lapply(times, function(tau) rp_rmst(object, newdata, NULL, tau, se.fit = se.fit, marginal = marginal))
+    est <- unlist(lapply(m, `[[`, "est")); se <- unlist(lapply(m, `[[`, "se"))
+    n <- length(m[[1]]$est)
+    res <- data.frame(id = rep(seq_len(n), length(times)), time = rep(times, each = n), est = est)
+    if (se.fit) res <- transform(res, lower = est - z * se, upper = est + z * se)
+    rp_check_output(est, se, V, unlist(lapply(m, `[[`, "deta")))
+    res <- res[order(res$id), ]; rownames(res) <- NULL
+    return(res)
+  }
   if (marginal) return(rp_marginal(object, newdata, NULL, times, se.fit))
 
   results <- vector("list", nrow(newdata))
@@ -471,39 +518,15 @@ rmstdiff <- function(object, newdata, newdata0, tau, se.fit = FALSE, n_grid = 20
     stop("`newdata` and `newdata0` must have the same number of rows (at least one).", call. = FALSE)
   }
 
-  grid <- seq(0, tau, length.out = n_grid)
-  grid[1] <- max(grid[1], .Machine$double.eps) # avoid log(0) in the design
-  log_grid <- log(grid)
-  w <- diff(grid)
-  trapw <- c(0, w / 2) + c(w / 2, 0) # standard trapezoidal node weights
-
-  est <- numeric(n)
-  G <- matrix(0, n, length(object$coefficients))
-  deta <- vector("list", n)
-  for (i in seq_len(n)) {
-    d1 <- rp_predict_design(object, cov1[i, , drop = FALSE], log_grid)
-    d0 <- rp_predict_design(object, cov0[i, , drop = FALSE], log_grid)
-    est[i] <- sum(trapw * (d1$S - d0$S))
-    deta[[i]] <- c(d1$deta, d0$deta)
-    if (se.fit) {
-      grad <- rp_grad_surv(d1, object$scale) - rp_grad_surv(d0, object$scale)
-      G[i, ] <- as.numeric(trapw %*% grad) # linear combination -> single gradient vector
-    }
-  }
-  if (marginal) {
-    est <- mean(est)
-    G <- matrix(colMeans(G), nrow = 1L)
-  }
-
-  out <- data.frame(est = est)
+  m <- rp_rmst(object, cov1, cov0, tau, n_grid, se.fit, marginal)
+  out <- data.frame(est = m$est)
   if (se.fit) {
-    se <- rp_delta_se(G, object$vcov)
     z <- stats::qnorm(0.975)
-    out$se <- se
-    out$lower <- est - z * se
-    out$upper <- est + z * se
+    out$se <- m$se
+    out$lower <- m$est - z * m$se
+    out$upper <- m$est + z * m$se
   }
-  rp_check_output(out$est, if (se.fit) out$se, object$vcov, unlist(deta))
+  rp_check_output(m$est, m$se, object$vcov, m$deta)
   if (nrow(out) > 1L) out <- cbind(id = seq_len(nrow(out)), out)
   out
 }

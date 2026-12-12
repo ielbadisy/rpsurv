@@ -81,8 +81,8 @@ test_that("non-positive times are rejected instead of giving NaN", {
 test_that("a non-positive fitted hazard is reported by predict and tvecurve", {
   fit <- rpsurv(survival::Surv(time, status) ~ trt + karno, data = veteran, tve = "karno")
   bad <- fit
-  # make d(eta)/d(log t) negative everywhere for a karno of 100
-  bad$coefficients["karno:s(logt)1"] <- -1
+  # make d(eta)/d(log t) negative at both times for a karno of 100 (mildly, so survival does not round to 1)
+  bad$coefficients["karno:s(logt)1"] <- -0.05
   expect_warning(predict(bad, newdata = data.frame(trt = 1, karno = 100), times = c(10, 100),
                          type = "hazard"), "hazard is not positive")
   expect_warning(predict(bad, newdata = data.frame(trt = 1, karno = 100),
