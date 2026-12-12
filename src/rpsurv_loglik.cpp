@@ -11,6 +11,9 @@ static const int SCALE_PH = 0;
 static const int SCALE_PO = 1;
 static const int SCALE_PROBIT = 2;
 
+// fewest rows given to a thread: starting threads costs more than it saves on small data
+static const std::size_t GRAIN = 4096;
+
 inline double softplus(double eta) {
   // numerically stable log(1 + exp(eta))
   if (eta > 0) return eta + std::log1p(std::exp(-eta));
@@ -162,7 +165,7 @@ List rp_negloglik_grad_cpp(NumericVector beta, NumericMatrix X, NumericMatrix dX
                             NumericVector logtime, NumericVector status, int scale,
                             NumericVector weights) {
   RPLogLikGrad worker(X, dX, Xentry, hasEntry, status, logtime, weights, beta, scale);
-  parallelReduce(0, X.nrow(), worker);
+  parallelReduce(0, X.nrow(), worker, GRAIN);
 
   NumericVector grad(worker.grad.size());
   for (std::size_t k = 0; k < worker.grad.size(); k++) grad[k] = -worker.grad[k];
@@ -279,7 +282,7 @@ List rp_ic_negloglik_grad_cpp(NumericVector beta, NumericMatrix X, NumericMatrix
                               NumericVector type, NumericVector logtime, int scale,
                               NumericVector weights) {
   RPICLogLikGrad worker(X, dX, X2, type, logtime, weights, beta, scale);
-  parallelReduce(0, X.nrow(), worker);
+  parallelReduce(0, X.nrow(), worker, GRAIN);
 
   NumericVector grad(worker.grad.size());
   for (std::size_t k = 0; k < worker.grad.size(); k++) grad[k] = -worker.grad[k];
