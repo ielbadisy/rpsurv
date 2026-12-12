@@ -10,10 +10,12 @@ rp_inv_link <- function(scale) {
 #' @keywords internal
 rp_evtimes <- function(object) c(object$time[object$status > 0], object$time2[object$status == 3])
 
+# Design and predictions for every row of `cov_i` at every time: rows in order, all times of row 1 first.
 #' @keywords internal
 rp_predict_design <- function(object, cov_i, log_times) {
-  cov_rep <- cov_i[rep(1L, length(log_times)), , drop = FALSE]
-  design <- rp_design(log_times, cov_rep, object$knots, object$tve, object$tve_knots,
+  nt <- length(log_times); n <- nrow(cov_i)
+  cov_rep <- cov_i[rep(seq_len(n), each = nt), , drop = FALSE]
+  design <- rp_design(rep(log_times, n), cov_rep, object$knots, object$tve, object$tve_knots,
                       object$nle, object$nle_knots)
   X <- design$X
   dX <- design$dX
@@ -160,21 +162,25 @@ rp_newdata_cov <- function(object, newdata, arg = "newdata") {
        paste(setdiff(vars, names(newdata)), collapse = ", "), call. = FALSE)
 }
 
+# Row indices in blocks of about 20,000 design rows: fast, with bounded memory.
+#' @keywords internal
+rp_chunks <- function(n, nt) split(seq_len(n), (seq_len(n) - 1L) %/% max(1L, 20000L %/% nt))
+
 # Marginal (standardised) survival, or survival difference when cov0 is given: the mean over rows
 # at each time, with a delta-method SE from the mean gradient (rows treated as fixed).
 #' @keywords internal
 rp_marginal <- function(object, cov1, cov0, times, se.fit) {
-  lt <- log(times); cn <- colnames(object$cov_data); n <- nrow(cov1)
-  est <- numeric(length(times)); G <- matrix(0, length(times), length(object$coefficients)); deta <- list()
-  for (i in seq_len(n)) {
-    d1 <- rp_predict_design(object, cov1[i, cn, drop = FALSE], lt)
-    est <- est + d1$S; deta[[i]] <- d1$deta
-    if (se.fit) G <- G + rp_grad_surv(d1, object$scale)
-    if (!is.null(cov0)) {
-      d0 <- rp_predict_design(object, cov0[i, cn, drop = FALSE], lt)
-      est <- est - d0$S; deta[[i]] <- c(d1$deta, d0$deta)
-      if (se.fit) G <- G - rp_grad_surv(d0, object$scale)
-    }
+  lt <- log(times); nt <- length(lt); cn <- colnames(object$cov_data); n <- nrow(cov1)
+  est <- numeric(nt); G <- matrix(0, nt, length(object$coefficients)); deta <- list()
+  add <- function(cov, i, sign) {
+    d <- rp_predict_design(object, cov[i, cn, drop = FALSE], lt)
+    est <<- est + sign * rowSums(matrix(d$S, nt))
+    if (se.fit) G <<- G + sign * rowsum(rp_grad_surv(d, object$scale), rep(seq_len(nt), length(i)))
+    deta[[length(deta) + 1L]] <<- d$deta
+  }
+  for (i in rp_chunks(n, nt)) {
+    add(cov1, i, 1)
+    if (!is.null(cov0)) add(cov0, i, -1)
   }
   est <- est / n
   out <- data.frame(id = 1L, time = times, est = est)
@@ -202,17 +208,18 @@ rp_rmst <- function(object, cov1, cov0 = NULL, tau, n_grid = 200, se.fit = FALSE
   grid[1] <- .Machine$double.eps # avoid log(0) in the design
   lt <- log(grid); w <- diff(grid)
   trapw <- c(0, w / 2) + c(w / 2, 0) # standard trapezoidal node weights
-  est <- numeric(n); G <- matrix(0, n, length(object$coefficients)); deta <- vector("list", n)
-  for (i in seq_len(n)) {
-    d1 <- rp_predict_design(object, cov1[i, , drop = FALSE], lt)
-    d0 <- if (!is.null(cov0)) rp_predict_design(object, cov0[i, , drop = FALSE], lt)
-    est[i] <- sum(trapw * (if (is.null(d0)) d1$S else d1$S - d0$S))
-    deta[[i]] <- c(d1$deta, d0$deta)
+  est <- numeric(n); G <- matrix(0, n, length(object$coefficients)); deta <- list()
+  add <- function(cov, i, sign) {
+    d <- rp_predict_design(object, cov[i, , drop = FALSE], lt)
+    est[i] <<- est[i] + sign * colSums(trapw * matrix(d$S, n_grid))
     if (se.fit) {
-      g <- rp_grad_surv(d1, object$scale)
-      if (!is.null(d0)) g <- g - rp_grad_surv(d0, object$scale)
-      G[i, ] <- as.numeric(trapw %*% g)
+      G[i, ] <<- G[i, ] + sign * rowsum(trapw * rp_grad_surv(d, object$scale), rep(seq_along(i), each = n_grid))
     }
+    deta[[length(deta) + 1L]] <<- d$deta
+  }
+  for (i in rp_chunks(n, n_grid)) {
+    add(cov1, i, 1)
+    if (!is.null(cov0)) add(cov0, i, -1)
   }
   if (marginal) { est <- mean(est); G <- matrix(colMeans(G), nrow = 1L) }
   list(est = est, se = if (se.fit) rp_delta_se(G, object$vcov), deta = unlist(deta))
