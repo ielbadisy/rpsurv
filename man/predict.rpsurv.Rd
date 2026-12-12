@@ -11,6 +11,7 @@
   times = NULL,
   type = c("survival", "hazard", "cumhaz", "link", "hr", "sdiff"),
   se.fit = FALSE,
+  marginal = FALSE,
   ...
 )
 }
@@ -54,6 +55,17 @@ limits via the delta method: on the linear-predictor scale for
 \code{"hr"} (so limits stay positive); on the natural scale for
 \code{"sdiff"}.}
 
+\item{marginal}{logical; if \code{TRUE} (only for \code{type = "survival"} or
+\code{"sdiff"}), return the marginal (standardised) curve, the mean over the
+rows of \code{newdata} (and \code{newdata0}) at each time, as one curve with
+\code{id = 1}. Setting a covariate to one value in every row (for example
+\code{transform(data, trt = 1)} against \code{transform(data, trt = 0)}) gives the
+standardised survival or survival difference over the covariate mix of
+\code{data}. The delta-method standard error treats the rows as fixed, as in
+\code{\link[=rmstdiff]{rmstdiff()}}. Limits of the survival curve are computed on the
+log(-log) scale, so they stay within (0, 1); those of the difference on
+the natural scale.}
+
 \item{...}{unused.}
 }
 \value{
@@ -63,6 +75,17 @@ and optionally \code{lower}/\code{upper}.
 \description{
 Predict from a fitted Royston-Parmar model
 }
+\section{Survival curves that increase}{
+
+A Royston-Parmar model does not force the fitted cumulative hazard to increase with time. The
+likelihood requires a positive hazard only at the observed events, each at its own covariate
+values, so with sparse data and time-varying effects the predicted survival of other covariate
+values can increase over part of follow-up. \code{predict()} and \code{\link[=rmstdiff]{rmstdiff()}} warn when the fitted
+hazard is not positive at a requested time. To check a fit, predict over a fine grid of times for
+the covariate values of interest; \code{predict(fit)} does so for all rows used in the fit. If the
+warning appears, use fewer \code{tve} covariates or a smaller \code{tve.df}.
+}
+
 \examples{
 \donttest{
 dat <- data.frame(

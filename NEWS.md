@@ -1,3 +1,8 @@
+# rpsurv 0.9.2
+
+* `predict()` (types `"survival"`, `"cumhaz"` and `"sdiff"`, also with `marginal = TRUE`, and `"cif"` and `"cifdiff"` for `rpcr()` fits) and `rmstdiff()` now warn when the fitted hazard is not positive at an evaluation time, that is when the predicted survival increases with time there. Only hazard-based predictions did so before. Estimates are unchanged. With sparse data and time-varying effects this can happen for covariate values away from the observed events; `rstpm2::stpm2()` gives the same curves, since both packages reach the same maximum. The help page of `predict()` explains how to check a fit.
+* Includes 0.8.10 and 0.8.11, developed in parallel with 0.9.0 and 0.9.1.
+
 # rpsurv 0.9.1
 
 * Left-truncated (counting-process) fits: starting values now come from the Kaplan-Meier estimate with delayed entry, and the fit is also run from the previous starting values, keeping the higher likelihood. With delayed entry the likelihood can have several local maxima, because the baseline below the earliest entry times is weakly identified; previously some fits stopped at a lower maximum (up to 1 log-likelihood unit lower in simulated data with early entries), with a non-positive-definite Hessian. Fits without delayed entry are unchanged.
@@ -10,6 +15,14 @@
 * For interval-censored fits, `print()` gives the number of rows of each type, `predict()`, `plot()`, `summary()`, `tvecurve()`, `nlecurve()` and `rmstdiff()` work as before, and `kmcompareplot()` / `plot(type = "km")` draw the Turnbull estimate in place of Kaplan-Meier. `residuals()` and the Cox-Snell plot stop with an error (not defined without the event time), as does `rpcr()`. The number of events counts the rows that are not right-censored.
 * Rows with interval (0, Inf] (`L` is `NA` or 0 and `R` is `NA` or `Inf`; or `Surv(0, Inf, 3, type = "interval")`) carry no information: `rpsurv()` drops them with one warning giving their number, instead of stopping with an error for `L = 0`, or counting them as missing for `L = NA`. The fit, `n`, the number of events, `weights`, `logLik()`/AIC and `predict()` are those of the fit on the remaining rows. With `type = "interval"`, an interval `(L, Inf)` with event 3 is now right-censored at `L`.
 * `Surv(time, event, type = "left")` was previously read as right-censored data; it is now fitted as left-censored data.
+
+# rpsurv 0.8.11
+
+* `predict()` gains `marginal =` for `type = "survival"` and `"sdiff"`: the standardised survival curve (or survival difference), the mean over the rows of `newdata` (and `newdata0`) at each time, with a delta-method 95% interval that treats the rows as fixed, as `rmstdiff(marginal = TRUE)` does. Limits of the survival curve are on the log(-log) scale, so they stay within (0, 1). Default output is unchanged.
+
+# rpsurv 0.8.10
+
+* `tvecurve()` works for a time-varying effect of a factor level, such as `tve = "size>50"`. The level's indicator column was renamed (`size.50`) when the prediction profile was built, so `type = "hr"` stopped with "non-conformable arguments". Column names are now matched literally, also for `type = "link"` and for a covariate with a non-linear effect.
 
 # rpsurv 0.8.9
 

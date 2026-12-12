@@ -90,7 +90,7 @@ rp_check_output <- function(est, se = NULL, V = NULL, deta = NULL) {
   n_haz <- if (is.null(deta)) 0L else sum(!is.na(deta) & deta <= 0)
   if (n_haz) {
     warning(sprintf(
-      "the fitted hazard is not positive at %d of %d evaluation point(s): the fitted cumulative hazard decreases there, typically when extrapolating beyond the observed follow-up. Hazard-based estimates there are negative, NaN or infinite.",
+      "the fitted hazard is not positive at %d of %d evaluation point(s): the fitted survival increases with time there, so the predictions at those times and covariate values are not valid. This happens with sparse data, mostly under `tve`, or when extrapolating; try fewer `tve` covariates or a smaller `tve.df`. Hazard-based estimates there are negative, NaN or infinite.",
       n_haz, length(deta)
     ), call. = FALSE)
   }
@@ -160,6 +160,38 @@ rp_newdata_cov <- function(object, newdata, arg = "newdata") {
        paste(setdiff(vars, names(newdata)), collapse = ", "), call. = FALSE)
 }
 
+# Marginal (standardised) survival, or survival difference when cov0 is given: the mean over rows
+# at each time, with a delta-method SE from the mean gradient (rows treated as fixed).
+#' @keywords internal
+rp_marginal <- function(object, cov1, cov0, times, se.fit) {
+  lt <- log(times); cn <- colnames(object$cov_data); n <- nrow(cov1)
+  est <- numeric(length(times)); G <- matrix(0, length(times), length(object$coefficients)); deta <- list()
+  for (i in seq_len(n)) {
+    d1 <- rp_predict_design(object, cov1[i, cn, drop = FALSE], lt)
+    est <- est + d1$S; deta[[i]] <- d1$deta
+    if (se.fit) G <- G + rp_grad_surv(d1, object$scale)
+    if (!is.null(cov0)) {
+      d0 <- rp_predict_design(object, cov0[i, cn, drop = FALSE], lt)
+      est <- est - d0$S; deta[[i]] <- c(d1$deta, d0$deta)
+      if (se.fit) G <- G - rp_grad_surv(d0, object$scale)
+    }
+  }
+  est <- est / n
+  out <- data.frame(id = 1L, time = times, est = est)
+  if (se.fit) {
+    se <- rp_delta_se(G / n, object$vcov); z <- stats::qnorm(0.975)
+    if (is.null(cov0)) {
+      # log(-log S) scale: d/dS log(-log S) = 1 / (S log S)
+      sl <- se / abs(est * log(est)); ll <- log(-log(est))
+      out$lower <- exp(-exp(ll + z * sl)); out$upper <- exp(-exp(ll - z * sl))
+    } else {
+      out$lower <- est - z * se; out$upper <- est + z * se
+    }
+  }
+  rp_check_output(out$est, if (se.fit) se, object$vcov, unlist(deta))
+  out
+}
+
 #' Predict from a fitted Royston-Parmar model
 #'
 #' @param object a fitted `"rpsurv"` object.
@@ -195,9 +227,27 @@ rp_newdata_cov <- function(object, newdata, arg = "newdata") {
 #'   `"survival"`/`"cumhaz"`/`"link"`; on the log scale for `"hazard"`/
 #'   `"hr"` (so limits stay positive); on the natural scale for
 #'   `"sdiff"`.
+#' @param marginal logical; if `TRUE` (only for `type = "survival"` or
+#'   `"sdiff"`), return the marginal (standardised) curve, the mean over the
+#'   rows of `newdata` (and `newdata0`) at each time, as one curve with
+#'   `id = 1`. Setting a covariate to one value in every row (for example
+#'   `transform(data, trt = 1)` against `transform(data, trt = 0)`) gives the
+#'   standardised survival or survival difference over the covariate mix of
+#'   `data`. The delta-method standard error treats the rows as fixed, as in
+#'   [rmstdiff()]. Limits of the survival curve are computed on the
+#'   log(-log) scale, so they stay within (0, 1); those of the difference on
+#'   the natural scale.
 #' @param ... unused.
 #' @return a long-format data frame with columns `id`, `time`, `est`,
 #'   and optionally `lower`/`upper`.
+#' @section Survival curves that increase:
+#' A Royston-Parmar model does not force the fitted cumulative hazard to increase with time. The
+#' likelihood requires a positive hazard only at the observed events, each at its own covariate
+#' values, so with sparse data and time-varying effects the predicted survival of other covariate
+#' values can increase over part of follow-up. `predict()` and [rmstdiff()] warn when the fitted
+#' hazard is not positive at a requested time. To check a fit, predict over a fine grid of times for
+#' the covariate values of interest; `predict(fit)` does so for all rows used in the fit. If the
+#' warning appears, use fewer `tve` covariates or a smaller `tve.df`.
 #' @examples
 #' \donttest{
 #' dat <- data.frame(
@@ -222,9 +272,15 @@ rp_newdata_cov <- function(object, newdata, arg = "newdata") {
 #' @export
 predict.rpsurv <- function(object, newdata = NULL, newdata0 = NULL, times = NULL,
                             type = c("survival", "hazard", "cumhaz", "link", "hr", "sdiff"),
-                            se.fit = FALSE, ...) {
+                            se.fit = FALSE, marginal = FALSE, ...) {
   type <- match.arg(type)
   z <- stats::qnorm(0.975)
+  if (!is.logical(marginal) || length(marginal) != 1L || is.na(marginal)) {
+    stop("`marginal` must be TRUE or FALSE", call. = FALSE)
+  }
+  if (marginal && !type %in% c("survival", "sdiff")) {
+    stop("`marginal = TRUE` is available for `type = \"survival\"` and `\"sdiff\"` only", call. = FALSE)
+  }
 
   if (is.null(times)) {
     times <- seq(min(rp_evtimes(object)), max(object$time, object$time2), length.out = 100)
@@ -246,6 +302,7 @@ predict.rpsurv <- function(object, newdata = NULL, newdata0 = NULL, times = NULL
     if (nrow(newdata) != nrow(newdata0)) {
       stop("`newdata` and `newdata0` must have the same number of rows.", call. = FALSE)
     }
+    if (marginal) return(rp_marginal(object, newdata, newdata0, times, se.fit))
 
     results <- vector("list", nrow(newdata))
     for (i in seq_len(nrow(newdata))) {
@@ -269,6 +326,7 @@ predict.rpsurv <- function(object, newdata = NULL, newdata0 = NULL, times = NULL
         }
       } else {
         est <- d1$S - d0$S
+        all_deta[[i]] <- c(d1$deta, d0$deta)
         out <- data.frame(id = i, time = times, est = est)
         if (se.fit) {
           grad <- rp_grad_surv(d1, object$scale) - rp_grad_surv(d0, object$scale)
@@ -282,11 +340,12 @@ predict.rpsurv <- function(object, newdata = NULL, newdata0 = NULL, times = NULL
     }
     res <- do.call(rbind, results)
     rp_check_output(res$est, if (se.fit) unlist(all_se), V,
-                    if (type == "hr") unlist(all_deta))
+                    unlist(all_deta))
     return(res)
   }
 
   newdata <- if (is.null(newdata)) object$cov_data else rp_newdata_cov(object, newdata)
+  if (marginal) return(rp_marginal(object, newdata, NULL, times, se.fit))
 
   results <- vector("list", nrow(newdata))
   for (i in seq_len(nrow(newdata))) {
@@ -300,7 +359,7 @@ predict.rpsurv <- function(object, newdata = NULL, newdata0 = NULL, times = NULL
       cumhaz = rp_cumhaz(eta, object$scale),
       hazard = rp_hazard_from_design(d, times, object$scale)
     )
-    if (type == "hazard") all_deta[[i]] <- d$deta
+    if (type != "link") all_deta[[i]] <- d$deta
 
     out <- data.frame(id = i, time = times, est = est)
 
@@ -332,7 +391,7 @@ predict.rpsurv <- function(object, newdata = NULL, newdata0 = NULL, times = NULL
 
   res <- do.call(rbind, results)
   rp_check_output(res$est, if (se.fit) unlist(all_se), V,
-                  if (type == "hazard") unlist(all_deta))
+                  unlist(all_deta))
   res
 }
 
@@ -420,10 +479,12 @@ rmstdiff <- function(object, newdata, newdata0, tau, se.fit = FALSE, n_grid = 20
 
   est <- numeric(n)
   G <- matrix(0, n, length(object$coefficients))
+  deta <- vector("list", n)
   for (i in seq_len(n)) {
     d1 <- rp_predict_design(object, cov1[i, , drop = FALSE], log_grid)
     d0 <- rp_predict_design(object, cov0[i, , drop = FALSE], log_grid)
     est[i] <- sum(trapw * (d1$S - d0$S))
+    deta[[i]] <- c(d1$deta, d0$deta)
     if (se.fit) {
       grad <- rp_grad_surv(d1, object$scale) - rp_grad_surv(d0, object$scale)
       G[i, ] <- as.numeric(trapw %*% grad) # linear combination -> single gradient vector
@@ -442,7 +503,7 @@ rmstdiff <- function(object, newdata, newdata0, tau, se.fit = FALSE, n_grid = 20
     out$lower <- est - z * se
     out$upper <- est + z * se
   }
-  rp_check_output(out$est, if (se.fit) out$se, object$vcov)
+  rp_check_output(out$est, if (se.fit) out$se, object$vcov, unlist(deta))
   if (nrow(out) > 1L) out <- cbind(id = seq_len(nrow(out)), out)
   out
 }

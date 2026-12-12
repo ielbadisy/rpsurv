@@ -139,3 +139,18 @@ test_that("nle.knots fixes the basis: default knots reproduce the default fit, a
              cause = "1", nle = "x2", nle.knots = list(x2 = k))
   expect_identical(fc$nle_knots$x2, k)
 })
+
+test_that("tvecurve works for a factor level whose indicator name is not syntactic", {
+  d <- sim_nle()
+  d$g <- factor(c("<=20", "20-50", ">50")[d$x2 %/% 1 + 1], levels = c("<=20", "20-50", ">50"))
+  f <- rpsurv(survival::Surv(time, status) ~ x1 + g, data = d, tve = "g>50", tve.df = 2)
+  tt <- c(0.5, 1, 2)
+  tv <- tvecurve(f, "g>50", times = tt)
+  hr <- predict(f, newdata = data.frame(x1 = 0, g = factor(">50", levels(d$g))),
+                newdata0 = data.frame(x1 = 0, g = factor("<=20", levels(d$g))), times = tt, type = "hr")
+  expect_equal(tv$est, log(hr$est), tolerance = 1e-8)
+  b <- coef(f)
+  ln <- tvecurve(f, "g>50", times = tt, type = "link")
+  manual <- b["g>50"] + rcsbasis(log(tt), f$tve_knots[["g>50"]]) %*% b[startsWith(names(b), "g>50:s(logt)")]
+  expect_equal(ln$est, as.numeric(manual), tolerance = 1e-10)
+})

@@ -107,10 +107,10 @@ tvecurve <- function(object, var, times = NULL, type = c("hr", "link"), ref = 0,
   b <- object$coefficients
   V <- object$vcov
   in_nle <- !is.null(object$nle) && var %in% object$nle
-  nle_cols <- if (in_nle) grep(paste0("^", var, ":s\\(x\\)"), names(b)) else integer(0)
+  nle_cols <- if (in_nle) which(startsWith(names(b), paste0(var, ":s(x)"))) else integer(0)
 
   if (type == "link") {
-    tcols <- grep(paste0("^", var, ":s\\(logt\\)"), names(b))
+    tcols <- which(startsWith(names(b), paste0(var, ":s(logt)")))
     L <- matrix(0, length(times), length(b))
     L[, tcols] <- rcsbasis(log_times, object$tve_knots[[var]])
     if (!in_nle) L[, match(var, names(b))] <- 1
@@ -118,7 +118,7 @@ tvecurve <- function(object, var, times = NULL, type = c("hr", "link"), ref = 0,
     se <- rp_delta_se(L, V)
   } else {
     profile <- function(value) {
-      cov <- as.data.frame(lapply(object$cov_data, function(v) 0))
+      cov <- as.data.frame(lapply(object$cov_data, function(v) 0), optional = TRUE)
       cov[[var]] <- value
       d <- rp_predict_design(object, cov, log_times)
       if (in_nle) {

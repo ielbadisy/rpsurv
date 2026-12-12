@@ -89,6 +89,14 @@ test_that("a non-positive fitted hazard is reported by predict and tvecurve", {
                          newdata0 = data.frame(trt = 1, karno = 50), times = c(10, 100),
                          type = "hr"), "hazard is not positive")
   expect_warning(tvecurve(bad, "karno", times = c(10, 100), ref = 50), "hazard is not positive")
+  # survival-based predictions: the curve itself increases
+  hi <- data.frame(trt = 1, karno = 100); lo <- data.frame(trt = 1, karno = 50); tt <- c(10, 100)
+  expect_warning(p <- predict(bad, hi, times = tt), "survival increases")
+  expect_gt(p$est[2], p$est[1])
+  expect_warning(predict(bad, hi, times = tt, marginal = TRUE), "survival increases")
+  expect_warning(predict(bad, hi, lo, times = tt, type = "sdiff"), "survival increases")
+  expect_warning(rmstdiff(bad, hi, lo, tau = 100), "survival increases")
+  expect_silent(predict(fit, hi, times = tt, se.fit = TRUE))
   expect_silent(predict(fit, newdata = data.frame(trt = 1, karno = 100), times = c(10, 100),
                         type = "hazard", se.fit = TRUE))
 })
