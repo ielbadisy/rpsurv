@@ -1,9 +1,9 @@
 # rpsurv 0.9.2
 
 * `predict()` gains `type = "rmst"`: the restricted mean survival time of each row of `newdata` up to each value of `times`, with a delta-method 95% interval, and its mean over the rows with `marginal = TRUE`. Previously only differences were available, from `rmstdiff()`. Estimates and intervals agree with `rstpm2::predict(type = "rmst")`. `rmstdiff()` is unchanged.
-* `predict()` for `rpcr()` fits gains `marginal = TRUE` for `type = "cif"` and `"cifdiff"`: the standardised cumulative incidence. The argument was previously ignored without a message. `residuals()`, `coxsnellplot()` and `kmcompareplot()` now stop for `rpcr()` fits, where they returned values computed on the weighted rows.
+* `predict()` for `rpcr()` fits gains `marginal = TRUE` for `type = "cif"` and `"cifdiff"`: the standardised cumulative incidence. The argument was previously ignored without a message. `residuals()`, `rmstdiff()`, `coxsnellplot()` and `kmcompareplot()` now stop for `rpcr()` fits, where their results had no clear meaning.
 * `predict()` (types `"survival"`, `"cumhaz"` and `"sdiff"`, also with `marginal = TRUE`, and `"cif"` and `"cifdiff"` for `rpcr()` fits) and `rmstdiff()` now warn when the fitted hazard is not positive at an evaluation time, that is when the predicted survival increases with time there. Only hazard-based predictions did so before. Estimates are unchanged. With sparse data and time-varying effects this can happen for covariate values away from the observed events; `rstpm2::stpm2()` gives the same curves, since both packages reach the same maximum. The help page of `predict()` explains how to check a fit.
-* Fits on small data are faster: a thread now gets at least 4,096 rows, so data sets below that size no longer pay for starting every thread at each likelihood evaluation. Estimates are unchanged.
+* Fits on small data are faster: blocks of 4,096 rows or fewer are no longer split between threads, so data sets below that size no longer pay for starting every thread at each likelihood evaluation. Estimates are unchanged.
 * Includes 0.8.10 and 0.8.11, developed in parallel with 0.9.0 and 0.9.1.
 
 # rpsurv 0.9.1

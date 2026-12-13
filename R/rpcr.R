@@ -22,7 +22,7 @@
 #'   change over time. The default knots are placed at centiles of the log event times of `cause`.
 #' @details The fit is an `"rpsurv"` object for the subdistribution "survival" `1 - F_k(t)`, so
 #'   [coef()], [vcov()] (robust), [confint()], [summary()], [nlecurve()] and [tvecurve()] apply as
-#'   usual. Residuals and the diagnostic plots of [rpsurv()] fits are not defined for it: compare the
+#'   usual. Residuals, [rmstdiff()] and the diagnostic plots of [rpsurv()] fits are not defined for it. To check the fit, compare the
 #'   mean predicted CIF, `predict(fit, marginal = TRUE)`, with the Aalen-Johansen estimate. Its log-likelihood is a weighted pseudo-likelihood: [AIC()] and [BIC()] compare models of
 #'   the same cause on the same data only. The naive (model-based) variance is kept in `naive.vcov`.
 #' @return an object of class `c("rpcr", "rpsurv")`, with in addition `cause` and `naive.vcov`.

@@ -187,5 +187,6 @@ test_that("rpcr: marginal CIF is the mean over rows; diagnostics of rpsurv fits 
   expect_error(predict(fit, nd, times = tt, type = "link", marginal = TRUE), "marginal")
   expect_error(residuals(fit), "not defined for rpcr")
   expect_error(kmcompareplot(fit), "not defined for rpcr")
-  expect_error(coxsnellplot(fit), "not defined for rpcr")
+  expect_error(coxsnellplot(fit), "coxsnellplot.* not defined for rpcr")
+  expect_error(rmstdiff(fit, nd[1, ], nd[2, ], tau = 100), "not defined for rpcr")
 })

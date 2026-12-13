@@ -502,6 +502,7 @@ predict.rpsurv <- function(object, newdata = NULL, newdata0 = NULL, times = NULL
 rmstdiff <- function(object, newdata, newdata0, tau, se.fit = FALSE, n_grid = 200,
                       marginal = FALSE) {
   stopifnot(inherits(object, "rpsurv"))
+  rp_no_rpcr(object, "rmstdiff()")
   if (!is.numeric(tau) || length(tau) != 1L || !is.finite(tau) || tau <= 0) {
     stop("`tau` must be a single positive, finite number", call. = FALSE)
   }

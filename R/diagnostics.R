@@ -66,6 +66,7 @@ residuals.rpsurv <- function(object, type = c("coxsnell", "martingale", "devianc
 #'   cumulative hazard), the coordinates of the plotted step function.
 #' @export
 coxsnellplot <- function(object, col = "black", ref.col = "grey50", ...) {
+  rp_no_rpcr(object, "coxsnellplot()")
   r <- residuals(object, type = "coxsnell")
   ok <- is.finite(r)
   fit <- survival::survfit(survival::Surv(r[ok], object$status[ok]) ~ 1, ctype = 1)
@@ -294,7 +295,7 @@ rp_average_survival <- function(object, rows, grid, counting) {
 #' @keywords internal
 rp_no_rpcr <- function(object, what) {
   if (inherits(object, "rpcr")) {
-    stop(what, " is not defined for rpcr() fits; compare predict(fit, marginal = TRUE) with the Aalen-Johansen estimate",
+    stop(what, " is not defined for rpcr() fits, see ?predict.rpcr",
          call. = FALSE)
   }
 }
