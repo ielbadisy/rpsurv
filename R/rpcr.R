@@ -22,7 +22,8 @@
 #'   change over time. The default knots are placed at centiles of the log event times of `cause`.
 #' @details The fit is an `"rpsurv"` object for the subdistribution "survival" `1 - F_k(t)`, so
 #'   [coef()], [vcov()] (robust), [confint()], [summary()], [nlecurve()] and [tvecurve()] apply as
-#'   usual. Its log-likelihood is a weighted pseudo-likelihood: [AIC()] and [BIC()] compare models of
+#'   usual. Residuals, [rmstdiff()] and the diagnostic plots of [rpsurv()] fits are not defined for it. To check the fit, compare the
+#'   mean predicted CIF, `predict(fit, marginal = TRUE)`, with the Aalen-Johansen estimate. Its log-likelihood is a weighted pseudo-likelihood: [AIC()] and [BIC()] compare models of
 #'   the same cause on the same data only. The naive (model-based) variance is kept in `naive.vcov`.
 #' @return an object of class `c("rpcr", "rpsurv")`, with in addition `cause` and `naive.vcov`.
 #' @references Fine JP, Gray RJ (1999). A proportional hazards model for the subdistribution of a
@@ -48,6 +49,9 @@ rpcr <- function(formula, data, cause = 1, df = 4, knots = NULL, tve = NULL, tve
   labs <- attr(stats::terms(formula, data = data), "term.labels")
   mf <- stats::model.frame(formula, data)
   Y <- stats::model.response(mf)
+  if (inherits(Y, "Surv") && attr(Y, "type") %in% c("interval", "left")) {
+    stop("rpcr() does not support interval-censored data", call. = FALSE)
+  }
   if (!inherits(Y, "Surv") || attr(Y, "type") != "mright") {
     stop("the response must be Surv(time, status) with `status` a factor (first level censoring)",
          call. = FALSE)
@@ -131,15 +135,21 @@ rp_scores <- function(object) {
 #' @param se.fit logical; if `TRUE`, adds 95% delta-method limits `lower` and `upper` from the robust
 #'   variance: on the linear-predictor scale for `"cif"` (so they stay in `[0, 1]`), the log scale for
 #'   `"shr"` and the natural scale for `"cifdiff"`.
+#' @param marginal logical; if `TRUE` (only for `"cif"` and `"cifdiff"`), the mean over the rows of
+#'   `newdata` (and `newdata0`) at each time, as in [predict.rpsurv()].
 #' @param ... unused.
 #' @return a long data frame with columns `id` (row of `newdata`), `time`, `est` and optionally
 #'   `lower`, `upper`.
 #' @export
 predict.rpcr <- function(object, newdata = NULL, newdata0 = NULL, times = NULL,
-                         type = c("cif", "cifdiff", "shr", "link"), se.fit = FALSE, ...) {
+                         type = c("cif", "cifdiff", "shr", "link"), se.fit = FALSE,
+                         marginal = FALSE, ...) {
   type <- match.arg(type)
+  if (isTRUE(marginal) && !type %in% c("cif", "cifdiff")) {
+    stop("`marginal = TRUE` is available for `type = \"cif\"` and `\"cifdiff\"` only", call. = FALSE)
+  }
   p <- predict.rpsurv(object, newdata, newdata0, times,
-                      switch(type, cif = "survival", cifdiff = "sdiff", shr = "hr", link = "link"), se.fit)
+                      switch(type, cif = "survival", cifdiff = "sdiff", shr = "hr", link = "link"), se.fit, marginal)
   if (type %in% c("cif", "cifdiff")) {
     a <- as.numeric(type == "cif")
     p$est <- a - p$est

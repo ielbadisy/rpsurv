@@ -166,3 +166,27 @@ test_that("plot(type = 'cifdiff', scale = 100) draws per 100; default scale keep
   pc <- plot(fit, type = "cif", newdata = n1, times = tt, scale = 100)
   expect_equal(pc$est, 100 * predict(fit, n1, times = tt, type = "cif")$est)
 })
+
+test_that("rpcr: marginal CIF is the mean over rows; diagnostics of rpsurv fits are refused", {
+  d <- survival::mgus2
+  d$etime <- with(d, ifelse(pstat == 1, ptime, futime))
+  d$event <- factor(with(d, ifelse(pstat == 1, 1, 2 * death)), 0:2, c("censor", "pcm", "death"))
+  fit <- rpcr(survival::Surv(etime, event) ~ sex + age, data = d, cause = "pcm")
+  nd <- d[1:30, c("sex", "age")]; tt <- c(120, 240)
+  m <- predict(fit, nd, times = tt, se.fit = TRUE, marginal = TRUE)
+  p <- predict(fit, nd, times = tt)
+  expect_equal(nrow(m), 2L)
+  expect_equal(m$est, as.numeric(tapply(p$est, p$time, mean)))
+  expect_true(all(m$lower < m$est & m$est < m$upper))
+  dm <- predict(fit, transform(nd, sex = "M"), transform(nd, sex = "F"), times = tt, type = "cifdiff",
+                se.fit = TRUE, marginal = TRUE)
+  a <- function(s) predict(fit, transform(nd, sex = s), times = tt, marginal = TRUE)$est
+  expect_equal(dm$est, a("M") - a("F"))
+  aj <- summary(survival::survfit(survival::Surv(etime, event) ~ 1, d), times = tt)$pstate[, 2]
+  expect_lt(max(abs(predict(fit, times = tt, marginal = TRUE)$est - aj)), 0.01)
+  expect_error(predict(fit, nd, times = tt, type = "link", marginal = TRUE), "marginal")
+  expect_error(residuals(fit), "not defined for rpcr")
+  expect_error(kmcompareplot(fit), "not defined for rpcr")
+  expect_error(coxsnellplot(fit), "coxsnellplot.* not defined for rpcr")
+  expect_error(rmstdiff(fit, nd[1, ], nd[2, ], tau = 100), "not defined for rpcr")
+})

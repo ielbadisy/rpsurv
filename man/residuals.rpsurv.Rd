@@ -12,7 +12,7 @@
 \item{type}{\code{"coxsnell"} (Cox-Snell residuals, \code{r_i = H(stop_i) - H(entry_i)}),
 \code{"martingale"} (\code{status_i - r_i}), or \code{"deviance"} (the usual signed
 transform of the martingale residual, roughly symmetric around 0 for a
-well-fitting model).}
+well-fitting model). Not available for interval-censored fits (an error).}
 
 \item{...}{unused.}
 }

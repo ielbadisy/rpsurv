@@ -1,27 +1,18 @@
-## Update submission (0.8.1 -> 0.8.2)
+## Update submission (0.8.2 -> 0.9.2)
 
-This is a bug-fix release soon after 0.8.1. It fixes wrong results that
-0.8.1 returns without any warning:
+Main changes since 0.8.2:
 
-* Factor covariates: the first factor in the formula got an indicator for
-  every level, collinear with the intercept, so the model was not
-  identified and the standard errors were NaN. Factors now use treatment
-  contrasts.
-* Time-varying effects of continuous covariates (`tve`): the optimisation
-  was badly conditioned, so the variance-covariance matrix could be
-  indefinite (NaN standard errors) or inaccurate. The model is now fitted
-  on an orthogonalised reparameterisation and mapped back exactly.
-* `predict(type = "cumhaz", se.fit = TRUE)` returned swapped confidence
-  limits.
-* `predict()` and the plot functions now accept factor covariates by
-  their levels in `newdata`; `km_compare_plot()` compared Kaplan-Meier
-  with the curve at the mean covariate profile instead of the average
-  predicted survival, and its `by` argument failed for factors.
+* `rpsurv()` fits interval-censored data.
+* New function `rpcr()`: a flexible parametric Fine-Gray model for competing
+  risks, with a robust variance.
+* Non-linear covariate effects accept fixed knots, and `predict()` returns
+  standardised survival and survival differences, and the restricted mean
+  survival time.
+* Predictions now warn when the fitted survival increases with time.
+* Exported functions have new names without underscores. The old names still
+  work and give a deprecation warning.
 
-Fits are now validated against `rstpm2::stpm2()` in the tests
-(coefficients, full variance-covariance matrix, log-likelihood). Fitting
-and prediction problems that were silent before now give warnings or
-errors. See NEWS.md for details.
+See NEWS.md for details.
 
 ## Test environments
 
@@ -31,15 +22,11 @@ errors. See NEWS.md for details.
 
 0 errors | 0 warnings | 1 note
 
-* "Days since last update: 1": a bug-fix release, see above.
-
-* "Compilation used the following non-portable flag(s):
-  '-mno-omit-leaf-frame-pointer'". This comes from the local Ubuntu R
-  toolchain (`R CMD config CFLAGS`), not from the package's `src/Makevars`.
-
-The tarball was built with `R CMD build --compact-vignettes=both` to
-compact the vignette PDF.
+* Compilation used the non-portable flag '-mno-omit-leaf-frame-pointer'. It
+  comes from the configuration of the local Ubuntu build of R, not from the
+  package.
 
 ## Reverse dependencies
 
-None on CRAN.
+One on CRAN, survalis (same maintainer). Its tests that use rpsurv pass with
+rpsurv 0.9.2.

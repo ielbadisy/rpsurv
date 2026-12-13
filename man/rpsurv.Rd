@@ -25,7 +25,10 @@ for standard right-censored data, or \code{Surv(start, stop, status) ~ covariate
 (counting-process form) for left-truncated data and/or genuine
 \strong{time-varying covariates} (a covariate whose \emph{value} changes over
 follow-up): split each subject's follow-up into intervals of constant
-covariate values and pass one row per interval. See Details.}
+covariate values and pass one row per interval. See Details.
+Interval-censored data are given as \code{Surv(L, R, type = "interval2")} or
+\code{Surv(time, time2, event, type = "interval")} (also \code{Surv(time, event, type = "left")});
+see "Interval-censored data" below.}
 
 \item{data}{a data frame.}
 
@@ -109,6 +112,33 @@ extracted separately: \code{\link[=tvecurve]{tvecurve()}} returns beta(t) and \c
 returns g(x) - g(ref).
 }
 
+\section{Interval-censored data}{
+With \code{Surv(L, R, type = "interval2")} each row is an exact event (\code{L == R}), right-censored
+(\code{R} is \code{NA} or \code{Inf}), left-censored (\code{L} is \code{NA} or 0) or interval-censored (\verb{0 < L < R < Inf}),
+and the rows may be mixed. Rows with interval (0, Inf] (\code{L} is \code{NA} or 0 and \code{R} is \code{NA} or \code{Inf})
+carry no information: they are dropped with a warning giving their number, and are not counted
+in \code{n} or among the rows deleted for missing values. With eta(t) the linear predictor on the model
+scale (on the default hazard scale the log cumulative hazard, eta(t) = s(log t; gamma) + x beta, so
+S(t) = exp(-exp(eta(t)))), the log-likelihood contributions are log f(t), log S(L),
+log(1 - S(R)) and log(S(L) - S(R)) (Finkelstein, 1986), each with its analytic gradient. All three
+\code{scale}s, \code{tve}, \code{nle}, \code{knots} and \code{weights} work as with right-censored data. A model with
+\code{df = 1} is the Weibull (hazard scale), log-logistic (odds) or log-normal (normal) model of
+\code{\link[survival:survreg]{survival::survreg()}}, with the same log-likelihood; on the hazard scale its \code{beta} is
+\code{-coef(survreg) / survreg$scale}.
+
+Default knots are the centiles (as for event times) of the log of every finite, positive
+interval endpoint of a row with an event: exact times, the upper bound of left-censored rows and
+both bounds of interval-censored rows. Right-censored rows carry no knots, as with right-censored
+data. \code{rstpm2::stpm2()} uses the lower bound of each such row only; using both ends places the
+boundary knots so that every interval known to hold an event lies within them, and with exact and
+right-censored rows only the knots, and so the fit, are those of \code{Surv(time, status)}.
+
+Left truncation (counting-process data) cannot be combined with interval censoring, \code{\link[=rpcr]{rpcr()}} does
+not accept it, and \code{\link[=residuals.rpsurv]{residuals.rpsurv()}} (hence the Cox-Snell plot) is not defined for such fits.
+\code{\link[=kmcompareplot]{kmcompareplot()}} draws the Turnbull (1976) nonparametric estimate in place of Kaplan-Meier. The
+number of events reported (and used by \code{BIC()}) counts the rows that are not right-censored.
+}
+
 \section{Estimation}{
 The log-likelihood and its analytic gradient are maximised with BFGS
 over a linear reparameterisation of the coefficients in which the design
@@ -120,3 +150,27 @@ and the coefficients and their variance-covariance matrix are mapped
 back exactly to the scale of the original design.
 }
 
+\examples{
+\donttest{
+# interval-censored: L = R exact, R = NA right-, L = NA left-censored
+set.seed(1)
+n <- 300; x <- rbinom(n, 1, 0.5); t <- rweibull(n, 1.5, exp(-0.4 * x / 1.5))
+v <- runif(n, 0.2, 1) # visits at v and 2v
+L <- ifelse(t < v, NA, ifelse(t < 2 * v, v, 2 * v))
+R <- ifelse(t < v, v, ifelse(t < 2 * v, 2 * v, NA))
+fit <- rpsurv(survival::Surv(L, R, type = "interval2") ~ x, data = data.frame(L, R, x), df = 2)
+summary(fit)
+}
+}
+\references{
+Royston P, Parmar MKB (2002). Flexible parametric proportional-hazards and proportional-odds
+models for censored survival data, with application to prognostic modelling and estimation of
+treatment effects. \emph{Statistics in Medicine}, 21(15), 2175-2197. \doi{10.1002/sim.1203}
+
+Turnbull BW (1976). The empirical distribution function with arbitrarily grouped, censored and
+truncated data. \emph{Journal of the Royal Statistical Society, Series B}, 38(3), 290-295.
+\doi{10.1111/j.2517-6161.1976.tb01597.x}
+
+Finkelstein DM (1986). A proportional hazards model for interval-censored failure time data.
+\emph{Biometrics}, 42(4), 845-854. \doi{10.2307/2530698}
+}

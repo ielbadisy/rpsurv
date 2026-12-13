@@ -95,6 +95,11 @@ print.rpsurv <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
       if (!is.null(x$nle)) paste0("   Non-linear effect: ", paste(x$nle, collapse = ", ")),
       "\n", sep = "")
   if (isTRUE(x$counting)) cat("Data: counting-process (left truncation / time-varying covariates)\n")
+  if (isTRUE(x$ic)) {
+    k <- tabulate(x$status + 1L, 4L)
+    cat("Data: interval-censored (", k[2L], " exact, ", k[1L], " right-, ", k[3L], " left-, ", k[4L],
+        " interval-censored)\n", sep = "")
+  }
   cat("n = ", x$n, ", number of events = ", x$nevent, rp_na_note(x$na.action), "\n", sep = "")
   cat("Log-likelihood = ", rp_fmt_fit(x$loglik), ", AIC = ", rp_fmt_fit(AIC(x)), "\n", sep = "")
   invisible(x)
@@ -108,12 +113,15 @@ summary.rpsurv <- function(object, ...) {
   p <- 2 * stats::pnorm(-abs(z))
   tab <- cbind(coef = b, `exp(coef)` = exp(b), `se(coef)` = se, z = z, `Pr(>|z|)` = p)
   baseline <- is_baseline_term(object)
+  # spline coefficients of nle and tve terms, read through nlecurve() and tvecurve()
+  spline <- !baseline & grepl(":s\\((x|logt)\\)", names(b))
 
   structure(
     list(
       call = object$call,
       coefficients = tab,
       baseline = baseline,
+      spline = spline,
       scale = object$scale,
       loglik = object$loglik,
       n = object$n,
@@ -140,7 +148,8 @@ print.summary.rpsurv <- function(x, digits = max(3L, getOption("digits") - 3L),
 
   hr_label <- switch(x$scale, hazard = if (is.null(x$cause)) "exp(coef) [HR]" else "exp(coef) [sHR]", odds = "exp(coef) [OR]", "exp(coef)")
 
-  cov_tab <- x$coefficients[!x$baseline, , drop = FALSE]
+  spline <- if (is.null(x$spline)) logical(nrow(x$coefficients)) else x$spline
+  cov_tab <- x$coefficients[!x$baseline & !spline, , drop = FALSE]
   if (nrow(cov_tab)) {
     colnames(cov_tab)[2] <- hr_label
     cat("\nCovariate effects (", x$scale, " scale):\n", sep = "")
@@ -152,6 +161,11 @@ print.summary.rpsurv <- function(x, digits = max(3L, getOption("digits") - 3L),
 
   # exp() of a spline coefficient has no interpretation, and a tiny value
   # such as exp(intercept) would push the whole table into scientific notation
+  if (any(spline)) {
+    cat("\nSpline terms of non-linear and time-varying effects (see nlecurve(), tvecurve()):\n")
+    stats::printCoefmat(x$coefficients[spline, colnames(x$coefficients) != "exp(coef)", drop = FALSE],
+                        digits = digits, signif.stars = FALSE, P.values = TRUE, has.Pvalue = TRUE)
+  }
   base_tab <- x$coefficients[x$baseline, colnames(x$coefficients) != "exp(coef)", drop = FALSE]
   cat("\nBaseline spline terms:\n")
   stats::printCoefmat(base_tab, digits = digits, signif.stars = FALSE,

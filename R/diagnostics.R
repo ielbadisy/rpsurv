@@ -4,13 +4,18 @@
 #' @param type `"coxsnell"` (Cox-Snell residuals, `r_i = H(stop_i) - H(entry_i)`),
 #'   `"martingale"` (`status_i - r_i`), or `"deviance"` (the usual signed
 #'   transform of the martingale residual, roughly symmetric around 0 for a
-#'   well-fitting model).
+#'   well-fitting model). Not available for interval-censored fits (an error).
 #' @param ... unused.
 #' @return numeric vector of residuals, one per observation used to fit the model.
 #' @importFrom stats residuals
 #' @export
 residuals.rpsurv <- function(object, type = c("coxsnell", "martingale", "deviance"), ...) {
+  rp_no_rpcr(object, "residuals()")
   type <- match.arg(type)
+  if (isTRUE(object$ic)) {
+    stop("residuals are not available for interval-censored fits: the event time, and so H(t), is unknown",
+         call. = FALSE)
+  }
   eta <- as.numeric(object$X %*% object$coefficients)
   H <- rp_cumhaz(eta, object$scale)
   if (any(object$has_entry > 0)) {
@@ -61,6 +66,7 @@ residuals.rpsurv <- function(object, type = c("coxsnell", "martingale", "devianc
 #'   cumulative hazard), the coordinates of the plotted step function.
 #' @export
 coxsnellplot <- function(object, col = "black", ref.col = "grey50", ...) {
+  rp_no_rpcr(object, "coxsnellplot()")
   r <- residuals(object, type = "coxsnell")
   ok <- is.finite(r)
   fit <- survival::survfit(survival::Surv(r[ok], object$status[ok]) ~ 1, ctype = 1)
@@ -101,6 +107,9 @@ coxsnellplot <- function(object, col = "black", ref.col = "grey50", ...) {
 #'   estimator, computed on a fine time grid). A mean of `S(t | x_i)` from
 #'   time 0 would not be comparable, because subjects enter the sample only
 #'   after surviving to their entry time.
+#' * Interval-censored data: the Turnbull (1976) nonparametric maximum likelihood estimate (from
+#'   [survival::survfit()]) replaces Kaplan-Meier, labelled `"Turnbull"` unless `labels` is given;
+#'   the model curve is the mean of the predicted survival curves.
 #'
 #' @param object a fitted `"rpsurv"` object.
 #' @param by optional grouping: the name of a variable of the model
@@ -137,6 +146,7 @@ coxsnellplot <- function(object, col = "black", ref.col = "grey50", ...) {
 #' @export
 kmcompareplot <- function(object, by = NULL, col = NULL, n_grid = 200, legend = TRUE, minn = 1,
                           levels = NULL, labels = c("Kaplan-Meier", "Model"), grouplabels = NULL, ...) {
+  rp_no_rpcr(object, "kmcompareplot()")
   n <- length(object$time)
   by_name <- NULL
   if (is.null(by)) {
@@ -182,14 +192,20 @@ kmcompareplot <- function(object, by = NULL, col = NULL, n_grid = 200, legend = 
   col_md <- if (k == 1L) col[min(2L, length(col))] else col_km
 
   counting <- any(object$has_entry > 0)
-  tmax <- max(object$time)
+  ic <- isTRUE(object$ic)
+  if (ic && missing(labels)) labels[1L] <- "Turnbull"
+  tmax <- max(object$time, object$time2)
   grid <- seq(0, tmax, length.out = n_grid + 1L)
 
   rp_empty_plot(c(0, tmax), c(0, 1), "Time", "Survival probability", list(...))
   out <- vector("list", k)
   for (i in seq_len(k)) {
     idx <- groups[[i]]
-    sf <- if (counting) {
+    sf <- if (ic) {
+      st <- object$status[idx]
+      survival::survfit(survival::Surv(ifelse(st == 2, NA, object$time[idx]),
+                                       ifelse(st == 0, NA, object$time2[idx]), type = "interval2") ~ 1)
+    } else if (counting) {
       survival::survfit(survival::Surv(object$entry[idx], object$time[idx], object$status[idx]) ~ 1)
     } else {
       survival::survfit(survival::Surv(object$time[idx], object$status[idx]) ~ 1)
@@ -273,4 +289,13 @@ rp_average_survival <- function(object, rows, grid, counting) {
   if (!counting) return(c(1, sum_S / length(rows)))
   inc <- ifelse(sum_len > 0, sum_dH / (sum_len / diff(grid)), 0)
   c(1, exp(-cumsum(inc)))
+}
+
+# The rows of an rpcr() fit are weighted pieces of subjects, and its "survival" is 1 - CIF.
+#' @keywords internal
+rp_no_rpcr <- function(object, what) {
+  if (inherits(object, "rpcr")) {
+    stop(what, " is not defined for rpcr() fits, see ?predict.rpcr",
+         call. = FALSE)
+  }
 }

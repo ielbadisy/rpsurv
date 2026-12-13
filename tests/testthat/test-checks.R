@@ -81,14 +81,22 @@ test_that("non-positive times are rejected instead of giving NaN", {
 test_that("a non-positive fitted hazard is reported by predict and tvecurve", {
   fit <- rpsurv(survival::Surv(time, status) ~ trt + karno, data = veteran, tve = "karno")
   bad <- fit
-  # make d(eta)/d(log t) negative everywhere for a karno of 100
-  bad$coefficients["karno:s(logt)1"] <- -1
+  # make d(eta)/d(log t) negative at both times for a karno of 100 (mildly, so survival does not round to 1)
+  bad$coefficients["karno:s(logt)1"] <- -0.05
   expect_warning(predict(bad, newdata = data.frame(trt = 1, karno = 100), times = c(10, 100),
                          type = "hazard"), "hazard is not positive")
   expect_warning(predict(bad, newdata = data.frame(trt = 1, karno = 100),
                          newdata0 = data.frame(trt = 1, karno = 50), times = c(10, 100),
                          type = "hr"), "hazard is not positive")
   expect_warning(tvecurve(bad, "karno", times = c(10, 100), ref = 50), "hazard is not positive")
+  # survival-based predictions: the curve itself increases
+  hi <- data.frame(trt = 1, karno = 100); lo <- data.frame(trt = 1, karno = 50); tt <- c(10, 100)
+  expect_warning(p <- predict(bad, hi, times = tt), "survival increases")
+  expect_gt(p$est[2], p$est[1])
+  expect_warning(predict(bad, hi, times = tt, marginal = TRUE), "survival increases")
+  expect_warning(predict(bad, hi, lo, times = tt, type = "sdiff"), "survival increases")
+  expect_warning(rmstdiff(bad, hi, lo, tau = 100), "survival increases")
+  expect_silent(predict(fit, hi, times = tt, se.fit = TRUE))
   expect_silent(predict(fit, newdata = data.frame(trt = 1, karno = 100), times = c(10, 100),
                         type = "hazard", se.fit = TRUE))
 })
@@ -117,4 +125,33 @@ test_that("summary() gives NA SEs with one clear warning for a non-PD vcov", {
   expect_length(w, 1L)
   expect_match(w, "not positive definite")
   expect_true(any(is.na(s$coefficients[, "se(coef)"])))
+})
+
+test_that("summary() puts nle and tve spline terms in their own block, without exp()", {
+  d <- transform(brcancer, hormon = as.numeric(hormon))
+  f <- rpsurv(survival::Surv(rectime, censrec) ~ hormon + x1, d, nle = "x1", tve = "hormon", tve.df = 2)
+  s <- summary(f)
+  expect_equal(rownames(s$coefficients)[s$spline],
+               c("x1:s(x)1", "x1:s(x)2", "x1:s(x)3", "hormon:s(logt)1", "hormon:s(logt)2"))
+  out <- capture.output(print(s))
+  cov <- out[seq(grep("^Covariate effects", out), grep("^Spline terms", out) - 1L)]
+  expect_true(any(grepl("^hormon ", cov)))
+  expect_false(any(grepl(":s\\(", cov)))
+  expect_false(any(grepl("e\\+", cov))) # no exp() of spline terms forcing scientific notation
+})
+
+test_that("left truncation: the fit reaches the higher of the local maxima", {
+  # PH, turning-hazard baseline, entry uniform on (0, 0.5): the likelihood has several local maxima.
+  # rpsurv 0.9.0 (Kaplan-Meier start ignoring entry) stopped at -788.164 on these data.
+  S0 <- function(t) 0.7 * exp(-0.3 * t^2.5) + 0.3 * exp(-0.1 * t^0.8)
+  set.seed(2)
+  n <- 600; z <- rbinom(n, 1, 0.5); u <- runif(n)
+  t <- exp(vapply(seq_len(n), function(i)
+    uniroot(function(s) S0(exp(s))^exp(-0.5 * z[i]) - u[i], c(-12, 6))$root, 0))
+  c <- pmin(runif(n, 2, 8), 6); e <- runif(n, 0, 0.5)
+  d <- data.frame(entry = e, time = pmin(t, c), status = as.numeric(t <= c), z)
+  d <- d[d$time > d$entry, ]
+  f <- rpsurv(survival::Surv(entry, time, status) ~ z, d)
+  expect_equal(f$loglik, -787.747278, tolerance = 1e-6)
+  expect_true(all(is.finite(sqrt(diag(vcov(f))))))
 })

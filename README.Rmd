@@ -105,11 +105,13 @@ plot(fit_vet, newdata = data.frame(trt = 1, celltype = levels(veteran$celltype))
 linear predictor), or `"hr"` (the instantaneous hazard ratio of `newdata`
 versus `newdata0`, correct under time-varying effects), with
 `se.fit = TRUE` adding delta-method 95% confidence limits for
-`"survival"`, `"cumhaz"`, and `"link"`. `rmstdiff()` gives the
+`"survival"`, `"cumhaz"`, and `"link"`. `type = "rmst"` gives the
+restricted mean survival time of each profile, and `rmstdiff()` the
 difference in restricted mean survival time between two covariate
 profiles, with a delta-method confidence interval:
 
 ```{r rmst}
+predict(fit, newdata = data.frame(hormon = 0:1), times = 2000, type = "rmst", se.fit = TRUE)
 rmstdiff(fit, newdata = data.frame(hormon = 1), newdata0 = data.frame(hormon = 0),
           tau = 2000, se.fit = TRUE)
 ```

@@ -409,3 +409,50 @@ test_that("marginal rmstdiff averages the row contrasts, with the averaged-gradi
   }, 0)
   expect_equal(m$se, sqrt(drop(grad %*% fit$vcov %*% grad)), tolerance = 1e-4)
 })
+
+test_that("predict(type = 'rmst') matches rstpm2 and is consistent with rmstdiff", {
+  skip_if_not_installed("rstpm2")
+  suppressPackageStartupMessages(library(rstpm2))
+  d <- get_brcancer()
+  nd <- data.frame(hormon = c(0, 1, 1), x1 = c(40, 55, 70))
+  pred_stpm2 <- methods::selectMethod("predict", "stpm2")
+  for (sc in c("hazard", "odds", "normal")) {
+    fit <- rpsurv(survival::Surv(rectime, censrec) ~ hormon + x1, data = d, df = 4, scale = sc,
+                  tve = "hormon", tve.df = 2)
+    ref <- rstpm2::stpm2(survival::Surv(rectime, censrec) ~ hormon + x1, data = d, df = 4,
+                         tvc = list(hormon = 2),
+                         link.type = c(hazard = "PH", odds = "PO", normal = "probit")[[sc]])
+    p <- predict(fit, nd, times = c(800, 1500), type = "rmst", se.fit = TRUE)
+    expect_named(p, c("id", "time", "est", "lower", "upper"))
+    expect_equal(p$id, rep(1:3, each = 2)); expect_equal(p$time, rep(c(800, 1500), 3))
+    for (tau in c(800, 1500)) {
+      rr <- pred_stpm2(ref, newdata = transform(nd, rectime = tau), type = "rmst", se.fit = TRUE,
+                       n.gauss.quad = 200)
+      q <- p[p$time == tau, ]
+      expect_equal(q$est, rr$Estimate, tolerance = 1e-4)
+      expect_equal(q$upper - q$lower, rr$upper - rr$lower, tolerance = 5e-3)
+    }
+    a <- predict(fit, transform(nd, hormon = 1), times = 1500, type = "rmst")$est
+    b <- predict(fit, transform(nd, hormon = 0), times = 1500, type = "rmst")$est
+    expect_equal(a - b, rmstdiff(fit, transform(nd, hormon = 1), transform(nd, hormon = 0), tau = 1500)$est)
+  }
+})
+
+test_that("marginal rmst is the mean over rows with the averaged-gradient SE", {
+  d <- get_brcancer()
+  fit <- rpsurv(survival::Surv(rectime, censrec) ~ hormon + x1, data = d, df = 4, tve = "hormon", tve.df = 2)
+  nd <- d[1:25, ]
+  rm <- function(f, ...) predict(f, nd, times = 1500, type = "rmst", ...)
+  m <- rm(fit, marginal = TRUE, se.fit = TRUE)
+  expect_equal(nrow(m), 1L)
+  expect_equal(m$est, mean(rm(fit)$est))
+  b <- fit$coefficients
+  grad <- vapply(seq_along(b), function(j) {
+    h <- 1e-5 * max(1, abs(b[j])); up <- dn <- fit
+    up$coefficients[j] <- b[j] + h; dn$coefficients[j] <- b[j] - h
+    (rm(up, marginal = TRUE)$est - rm(dn, marginal = TRUE)$est) / (2 * h)
+  }, 0)
+  expect_equal((m$upper - m$lower) / (2 * stats::qnorm(0.975)), sqrt(drop(grad %*% fit$vcov %*% grad)),
+               tolerance = 1e-4)
+  expect_error(predict(fit, nd, type = "rmst"), "requires `times`")
+})

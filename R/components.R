@@ -98,7 +98,7 @@ tvecurve <- function(object, var, times = NULL, type = c("hr", "link"), ref = 0,
     stop("`var` must be a covariate fitted with `tve`", call. = FALSE)
   }
   if (is.null(times)) {
-    ev <- object$time[object$status == 1]
+    ev <- rp_evtimes(object)
     times <- seq(min(ev), max(ev), length.out = 50)
   }
   rp_check_times(times)

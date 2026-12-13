@@ -42,10 +42,29 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// rp_ic_negloglik_grad_cpp
+List rp_ic_negloglik_grad_cpp(NumericVector beta, NumericMatrix X, NumericMatrix dX, NumericMatrix X2, NumericVector type, NumericVector logtime, int scale, NumericVector weights);
+RcppExport SEXP _rpsurv_rp_ic_negloglik_grad_cpp(SEXP betaSEXP, SEXP XSEXP, SEXP dXSEXP, SEXP X2SEXP, SEXP typeSEXP, SEXP logtimeSEXP, SEXP scaleSEXP, SEXP weightsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type beta(betaSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type X(XSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type dX(dXSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type X2(X2SEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type type(typeSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type logtime(logtimeSEXP);
+    Rcpp::traits::input_parameter< int >::type scale(scaleSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type weights(weightsSEXP);
+    rcpp_result_gen = Rcpp::wrap(rp_ic_negloglik_grad_cpp(beta, X, dX, X2, type, logtime, scale, weights));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_rpsurv_rcs_basis_cpp", (DL_FUNC) &_rpsurv_rcs_basis_cpp, 3},
     {"_rpsurv_rp_negloglik_grad_cpp", (DL_FUNC) &_rpsurv_rp_negloglik_grad_cpp, 9},
+    {"_rpsurv_rp_ic_negloglik_grad_cpp", (DL_FUNC) &_rpsurv_rp_ic_negloglik_grad_cpp, 8},
     {NULL, NULL, 0}
 };
 

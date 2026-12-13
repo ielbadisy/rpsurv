@@ -38,14 +38,19 @@ rp_term_df <- function(df, var, arg) {
   as.integer(k)
 }
 
-rp_start_values <- function(time, status, p, scale, max_n = 20000L) {
+# Start values: regress the link of the Kaplan-Meier curve on log time. With delayed entry the
+# Kaplan-Meier must use the entry times too: ignoring them overstates early survival, and the fit can
+# then stop short of the maximum.
+rp_start_values <- function(time, status, p, scale, max_n = 20000L, entry = NULL) {
   beta0 <- rep(0, p)
   if (length(time) > max_n) {
     idx <- as.integer(seq.int(1L, length(time), length.out = max_n))
     time <- time[idx]
     status <- status[idx]
+    entry <- entry[idx]
   }
-  sf <- survival::survfit(survival::Surv(time, status) ~ 1)
+  sf <- if (any(entry > 0)) survival::survfit(survival::Surv(entry, time, status) ~ 1)
+        else survival::survfit(survival::Surv(time, status) ~ 1)
   keep <- sf$surv > 0 & sf$surv < 1 & sf$time > 0
   if (sum(keep) >= 2L) {
     link <- rp_link_fun(scale)
@@ -71,6 +76,9 @@ rp_start_values <- function(time, status, p, scale, max_n = 20000L) {
 #'   **time-varying covariates** (a covariate whose *value* changes over
 #'   follow-up): split each subject's follow-up into intervals of constant
 #'   covariate values and pass one row per interval. See Details.
+#'   Interval-censored data are given as `Surv(L, R, type = "interval2")` or
+#'   `Surv(time, time2, event, type = "interval")` (also `Surv(time, event, type = "left")`);
+#'   see "Interval-censored data" below.
 #' @param data a data frame.
 #' @param df degrees of freedom for the baseline spline in log time
 #'   (number of interior knots is `df - 1`). Default 4.
@@ -134,6 +142,32 @@ rp_start_values <- function(time, status, p, scale, max_n = 20000L) {
 #' extracted separately: [tvecurve()] returns beta(t) and [nlecurve()]
 #' returns g(x) - g(ref).
 #'
+#' # Interval-censored data
+#' With `Surv(L, R, type = "interval2")` each row is an exact event (`L == R`), right-censored
+#' (`R` is `NA` or `Inf`), left-censored (`L` is `NA` or 0) or interval-censored (`0 < L < R < Inf`),
+#' and the rows may be mixed. Rows with interval (0, Inf] (`L` is `NA` or 0 and `R` is `NA` or `Inf`)
+#' carry no information: they are dropped with a warning giving their number, and are not counted
+#' in `n` or among the rows deleted for missing values. With eta(t) the linear predictor on the model
+#' scale (on the default hazard scale the log cumulative hazard, eta(t) = s(log t; gamma) + x beta, so
+#' S(t) = exp(-exp(eta(t)))), the log-likelihood contributions are log f(t), log S(L),
+#' log(1 - S(R)) and log(S(L) - S(R)) (Finkelstein, 1986), each with its analytic gradient. All three
+#' `scale`s, `tve`, `nle`, `knots` and `weights` work as with right-censored data. A model with
+#' `df = 1` is the Weibull (hazard scale), log-logistic (odds) or log-normal (normal) model of
+#' [survival::survreg()], with the same log-likelihood; on the hazard scale its `beta` is
+#' `-coef(survreg) / survreg$scale`.
+#'
+#' Default knots are the centiles (as for event times) of the log of every finite, positive
+#' interval endpoint of a row with an event: exact times, the upper bound of left-censored rows and
+#' both bounds of interval-censored rows. Right-censored rows carry no knots, as with right-censored
+#' data. `rstpm2::stpm2()` uses the lower bound of each such row only; using both ends places the
+#' boundary knots so that every interval known to hold an event lies within them, and with exact and
+#' right-censored rows only the knots, and so the fit, are those of `Surv(time, status)`.
+#'
+#' Left truncation (counting-process data) cannot be combined with interval censoring, [rpcr()] does
+#' not accept it, and [residuals.rpsurv()] (hence the Cox-Snell plot) is not defined for such fits.
+#' [kmcompareplot()] draws the Turnbull (1976) nonparametric estimate in place of Kaplan-Meier. The
+#' number of events reported (and used by `BIC()`) counts the rows that are not right-censored.
+#'
 #' # Estimation
 #' The log-likelihood and its analytic gradient are maximised with BFGS
 #' over a linear reparameterisation of the coefficients in which the design
@@ -143,7 +177,29 @@ rp_start_values <- function(time, status, p, scale, max_n = 20000L) {
 #' central differences of the analytic gradient in that parameterisation,
 #' and the coefficients and their variance-covariance matrix are mapped
 #' back exactly to the scale of the original design.
+#' @references
+#' Royston P, Parmar MKB (2002). Flexible parametric proportional-hazards and proportional-odds
+#' models for censored survival data, with application to prognostic modelling and estimation of
+#' treatment effects. *Statistics in Medicine*, 21(15), 2175-2197. \doi{10.1002/sim.1203}
+#'
+#' Turnbull BW (1976). The empirical distribution function with arbitrarily grouped, censored and
+#' truncated data. *Journal of the Royal Statistical Society, Series B*, 38(3), 290-295.
+#' \doi{10.1111/j.2517-6161.1976.tb01597.x}
+#'
+#' Finkelstein DM (1986). A proportional hazards model for interval-censored failure time data.
+#' *Biometrics*, 42(4), 845-854. \doi{10.2307/2530698}
 #' @return an object of class `"rpsurv"`.
+#' @examples
+#' \donttest{
+#' # interval-censored: L = R exact, R = NA right-, L = NA left-censored
+#' set.seed(1)
+#' n <- 300; x <- rbinom(n, 1, 0.5); t <- rweibull(n, 1.5, exp(-0.4 * x / 1.5))
+#' v <- runif(n, 0.2, 1) # visits at v and 2v
+#' L <- ifelse(t < v, NA, ifelse(t < 2 * v, v, 2 * v))
+#' R <- ifelse(t < v, v, ifelse(t < 2 * v, 2 * v, NA))
+#' fit <- rpsurv(survival::Surv(L, R, type = "interval2") ~ x, data = data.frame(L, R, x), df = 2)
+#' summary(fit)
+#' }
 #' @export
 rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
                     nle = NULL, nle.df = 3, nle.knots = NULL, scale = c("hazard", "odds", "normal"),
@@ -152,14 +208,30 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
   w <- eval(substitute(weights), data, parent.frame())
   scale_code <- rp_scale_code(scale)
 
-  mf <- stats::model.frame(formula, data)
+  mf <- stats::model.frame(formula, data, na.action = stats::na.pass)
   resp <- stats::model.response(mf)
   if (!inherits(resp, "Surv")) stop("LHS of `formula` must be a Surv() object", call. = FALSE)
-  if (!ncol(resp) %in% c(2L, 3L)) {
-    stop("`formula` must use Surv(time, status) or Surv(start, stop, status)", call. = FALSE)
+  ic <- attr(resp, "type") %in% c("interval", "left")
+  if (!ic && !attr(resp, "type") %in% c("right", "counting")) {
+    stop("`formula` must use Surv(time, status), Surv(start, stop, status) or interval-censored ",
+         "Surv(L, R, type = \"interval2\")", call. = FALSE)
   }
-  counting <- ncol(resp) == 3L
-  if (counting) {
+  # (0, Inf] rows go before na.omit(), so they are not counted as missing; `keep` then also aligns
+  # `weights` and the raw covariates with the frame
+  keep <- if (attr(resp, "type") == "interval") !rp_ic_void(resp) else rep(TRUE, nrow(mf))
+  if (!all(keep)) {
+    warning(sprintf("%d row(s) with censoring interval (0, Inf] carry no information and were dropped",
+                    sum(!keep)), call. = FALSE)
+  }
+  mf <- `attr<-`(stats::na.omit(mf[keep, , drop = FALSE]), "terms", attr(mf, "terms"))
+  resp <- stats::model.response(mf)
+  counting <- attr(resp, "type") == "counting"
+  time2 <- NULL
+  if (ic) {
+    y <- rp_ic_response(resp)
+    entry <- rep(0, nrow(resp))
+    time <- y$t1; time2 <- y$t2; status <- y$type
+  } else if (counting) {
     entry <- resp[, 1L]
     time <- resp[, 2L]
     status <- resp[, 3L]
@@ -169,13 +241,14 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
     status <- resp[, 2L]
   }
   if (is.null(w)) w <- rep(1, length(time)) else {
+    w <- w[keep]
     if (length(na <- attr(mf, "na.action"))) w <- w[-as.integer(na)]
     if (length(w) != length(time) || any(!is.finite(w) | w < 0)) {
       stop("`weights` must be finite, non-negative and one per row of `data`", call. = FALSE)
     }
   }
   if (any(time <= 0)) stop("all exit times must be > 0", call. = FALSE)
-  if (!any(status == 1)) stop("no events in the data: the model cannot be fitted", call. = FALSE)
+  if (!any(status > 0)) stop("no events in the data: the model cannot be fitted", call. = FALSE)
   if (any(entry < 0) || any(entry >= time)) stop("entry times must satisfy 0 <= start < stop", call. = FALSE)
   log_time <- log(time)
   has_entry <- as.numeric(entry > 0)
@@ -204,7 +277,7 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
     cov_data <- as.data.frame(mm[, colnames(mm) != "(Intercept)", drop = FALSE],
                               optional = TRUE)
     cov_vars <- tryCatch({
-      v <- stats::get_all_vars(cov_tt, data)
+      v <- stats::get_all_vars(cov_tt, data)[keep, , drop = FALSE]
       na_rows <- attr(mf, "na.action")
       if (length(na_rows)) v <- v[-as.integer(na_rows), , drop = FALSE]
       if (nrow(v) == nrow(cov_data)) v else NULL
@@ -231,8 +304,11 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
     if (anyDuplicated(nle)) stop("`nle` must not contain duplicates", call. = FALSE)
   }
 
+  # Knots: log event times; with interval censoring, the log of every finite endpoint of a row with
+  # an event (exact times, upper bounds of left-censored rows, both ends of interval-censored rows)
+  log_ev <- if (ic) log(c(time[status > 0], time2[status == 3])) else log_time[status == 1]
   if (is.null(knots)) {
-    knots <- defaultknots(log_time[status == 1], df)
+    knots <- defaultknots(log_ev, df)
   } else {
     knots <- sort(knots)
     if (length(knots) < 2L || any(!is.finite(knots))) {
@@ -246,7 +322,7 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
   tve_knots <- NULL
   if (!is.null(tve) && length(tve)) {
     tve_knots <- stats::setNames(
-      lapply(tve, function(v) defaultknots(log_time[status == 1], rp_term_df(tve.df, v, "tve.df"))),
+      lapply(tve, function(v) defaultknots(log_ev, rp_term_df(tve.df, v, "tve.df"))),
       tve
     )
   }
@@ -282,7 +358,15 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
     matrix(0, nrow(X), p)
   }
 
-  beta0 <- rp_start_values(time, status, p, scale)
+  X2 <- if (ic) rp_design(log(time2), cov_data, knots, tve, tve_knots, nle, nle_knots)$X
+  # start values from midpoint imputation of the censoring intervals
+  tm <- if (ic) ifelse(status == 3, (time + time2) / 2, ifelse(status == 2, time / 2, time)) else time
+  beta0 <- rp_start_values(tm, as.numeric(status > 0), p, scale, entry = if (!ic) entry)
+  # With delayed entry the likelihood can have several local maxima (the baseline below the
+  # earliest entries is weakly identified): also start from the Kaplan-Meier that ignores entry,
+  # and keep the better fit
+  starts <- list(beta0)
+  if (!ic && any(has_entry > 0)) starts[[2L]] <- rp_start_values(tm, as.numeric(status > 0), p, scale)
 
   # Optimise over gamma = T^{-1} beta, with T chosen so that the working
   # design X %*% T is orthogonal with unit-RMS columns. eta is linear in
@@ -296,14 +380,15 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
   Z <- X %*% Tm
   dZ <- dX %*% Tm
   Zentry <- Xentry %*% Tm
-  gamma0 <- drop(solve(Tm, beta0))
+  Z2 <- if (ic) X2 %*% Tm
 
   # optim() calls fn() then gr() at the same trial point on every BFGS step;
   # cache the (fused) C++ call so each point is only evaluated once
   cache <- new.env(parent = emptyenv())
   evaluate <- function(gamma) {
     if (is.null(cache$gamma) || !identical(gamma, cache$gamma)) {
-      cache$result <- rp_negloglik_grad_cpp(gamma, Z, dZ, Zentry, has_entry, log_time, status_num, scale_code, w)
+      cache$result <- if (ic) rp_ic_negloglik_grad_cpp(gamma, Z, dZ, Z2, status_num, log_time, scale_code, w)
+        else rp_negloglik_grad_cpp(gamma, Z, dZ, Zentry, has_entry, log_time, status_num, scale_code, w)
       cache$gamma <- gamma
     }
     cache$result
@@ -312,8 +397,9 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
   gradient  <- function(gamma) evaluate(gamma)$gradient
 
   opt_control <- utils::modifyList(list(maxit = 500, reltol = 1e-10), control)
-  fit <- stats::optim(gamma0, negloglik, gradient, method = "BFGS",
-                       control = opt_control, hessian = TRUE)
+  fits <- lapply(starts, function(b0) stats::optim(drop(solve(Tm, b0)), negloglik, gradient,
+                                                   method = "BFGS", control = opt_control, hessian = TRUE))
+  fit <- fits[[which.min(vapply(fits, `[[`, 0, "value"))]]
   if (fit$convergence != 0L) {
     warning(sprintf(
       "optim() did not converge (code %d%s): the estimates may not maximise the likelihood. Try a larger `control = list(maxit = )` or fewer spline df.",
@@ -332,13 +418,13 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
   vcov <- (vcov + t(vcov)) / 2
   beta <- drop(Tm %*% fit$par)
 
-  structure(
+  fit <- structure(
     list(
       coefficients = stats::setNames(beta, colnames(X)),
       vcov = `dimnames<-`(vcov, list(colnames(X), colnames(X))),
       loglik = -fit$value,
       n = length(time),
-      nevent = sum(status),
+      nevent = sum(status > 0),
       df = p,
       convergence = fit$convergence,
       scale = scale,
@@ -370,6 +456,33 @@ rpsurv <- function(formula, data, df = 4, knots = NULL, tve = NULL, tve.df = 3,
     ),
     class = "rpsurv"
   )
+  if (ic) fit[c("ic", "time2", "X2")] <- list(TRUE, time2, X2)
+  fit
+}
+
+# Interval-censored response as row type (0 right, 1 exact, 2 left, 3 interval-censored), t1 and t2:
+# S(t1), f(t1), 1 - S(t1), S(t1) - S(t2). An interval starting at 0 is left-censored at its upper end.
+#' @keywords internal
+rp_ic_response <- function(y) {
+  if (attr(y, "type") == "left") return(list(type = ifelse(y[, 2L] == 1, 1, 2), t1 = y[, 1L], t2 = y[, 1L]))
+  ty <- y[, 3L]; t1 <- y[, 1L]; t2 <- y[, 2L]
+  ty[ty == 3 & t2 == Inf] <- 0
+  l0 <- ty == 3 & t1 <= 0
+  ty[l0] <- 2; t1[l0] <- t2[l0]
+  t2[ty != 3] <- t1[ty != 3]
+  if (any(t1 <= 0)) {
+    stop("all times must be > 0 (a left-censored interval may start at 0 or NA, but not end there)",
+         call. = FALSE)
+  }
+  list(type = as.numeric(ty), t1 = t1, t2 = t2)
+}
+
+# Rows of an interval-type Surv carrying no information: (0, Inf], coded right-censored at 0, as
+# (0, Inf) interval-censored, or as NA when L is NA and R is NA or Inf
+#' @keywords internal
+rp_ic_void <- function(y) {
+  t1 <- y[, 1L]; s <- y[, 3L]
+  (is.na(t1) & is.na(s) | t1 <= 0 & (s == 0 | s == 3 & y[, 2L] == Inf)) %in% TRUE
 }
 
 # For a `tve` / `nle` name that is a factor, list its design columns.

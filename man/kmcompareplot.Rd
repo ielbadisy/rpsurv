@@ -83,6 +83,9 @@ at risk at each time (the model counterpart of the Nelson-Aalen
 estimator, computed on a fine time grid). A mean of \code{S(t | x_i)} from
 time 0 would not be comparable, because subjects enter the sample only
 after surviving to their entry time.
+\item Interval-censored data: the Turnbull (1976) nonparametric maximum likelihood estimate (from
+\code{\link[survival:survfit]{survival::survfit()}}) replaces Kaplan-Meier, labelled \code{"Turnbull"} unless \code{labels} is given;
+the model curve is the mean of the predicted survival curves.
 }
 }
 \examples{
