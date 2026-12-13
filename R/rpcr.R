@@ -61,11 +61,13 @@ rpcr <- function(formula, data, cause = 1, df = 4, knots = NULL, tve = NULL, tve
   om <- as.integer(attr(mf, "na.action"))
   sub <- if (length(om)) data[-om, , drop = FALSE] else data
   e <- rp_fgexpand(Y[, 1L], Y[, 2L], k)
-  fg <- cbind(sub[e$id, , drop = FALSE], .fgstart = e$start, .fgstop = e$stop, .fgstatus = e$status)
+  fg <- cbind(sub[e$id, , drop = FALSE], .fgstart = e$start, .fgstop = e$stop, .fgstatus = e$status,
+              .fgw = e$w)
   f <- stats::reformulate(if (length(labs)) labs else "1",
                           quote(survival::Surv(.fgstart, .fgstop, .fgstatus)), env = environment(formula))
+  .fgw <- NULL # a column of fg: rpsurv() evaluates `weights` in the data, where `e` may be a covariate
   fit <- rpsurv(f, fg, df = df, knots = knots, tve = tve, tve.df = tve.df, nle = nle, nle.df = nle.df, nle.knots = nle.knots,
-                scale = scale, control = control, weights = e$w)
+                scale = scale, control = control, weights = .fgw)
   # Sandwich clustered on the subject: a subject with a competing event contributes several weighted
   # rows, and the IPCW weights make the model-based variance invalid.
   U <- rowsum(fit$weights * rp_scores(fit), e$id)
