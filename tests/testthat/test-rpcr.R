@@ -190,3 +190,14 @@ test_that("rpcr: marginal CIF is the mean over rows; diagnostics of rpsurv fits 
   expect_error(coxsnellplot(fit), "coxsnellplot.* not defined for rpcr")
   expect_error(rmstdiff(fit, nd[1, ], nd[2, ], tau = 100), "not defined for rpcr")
 })
+
+test_that("rpcr() fits data with a column named e", {
+  d <- survival::mgus2
+  d$etime <- with(d, ifelse(pstat == 1, ptime, futime))
+  d$event <- factor(with(d, ifelse(pstat == 1, 1, 2 * death)), 0:2)
+  d2 <- transform(d, e = event, w = -1, fg = 0)
+  f1 <- rpcr(survival::Surv(etime, event) ~ sex, d)
+  f2 <- rpcr(survival::Surv(etime, e) ~ sex, d2)
+  expect_equal(coef(f1), coef(f2))
+  expect_equal(vcov(f1), vcov(f2))
+})
