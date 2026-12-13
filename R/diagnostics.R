@@ -10,6 +10,7 @@
 #' @importFrom stats residuals
 #' @export
 residuals.rpsurv <- function(object, type = c("coxsnell", "martingale", "deviance"), ...) {
+  rp_no_rpcr(object, "residuals()")
   type <- match.arg(type)
   if (isTRUE(object$ic)) {
     stop("residuals are not available for interval-censored fits: the event time, and so H(t), is unknown",
@@ -144,6 +145,7 @@ coxsnellplot <- function(object, col = "black", ref.col = "grey50", ...) {
 #' @export
 kmcompareplot <- function(object, by = NULL, col = NULL, n_grid = 200, legend = TRUE, minn = 1,
                           levels = NULL, labels = c("Kaplan-Meier", "Model"), grouplabels = NULL, ...) {
+  rp_no_rpcr(object, "kmcompareplot()")
   n <- length(object$time)
   by_name <- NULL
   if (is.null(by)) {
@@ -286,4 +288,13 @@ rp_average_survival <- function(object, rows, grid, counting) {
   if (!counting) return(c(1, sum_S / length(rows)))
   inc <- ifelse(sum_len > 0, sum_dH / (sum_len / diff(grid)), 0)
   c(1, exp(-cumsum(inc)))
+}
+
+# The rows of an rpcr() fit are weighted pieces of subjects, and its "survival" is 1 - CIF.
+#' @keywords internal
+rp_no_rpcr <- function(object, what) {
+  if (inherits(object, "rpcr")) {
+    stop(what, " is not defined for rpcr() fits; compare predict(fit, marginal = TRUE) with the Aalen-Johansen estimate",
+         call. = FALSE)
+  }
 }

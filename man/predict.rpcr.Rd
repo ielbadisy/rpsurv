@@ -11,6 +11,7 @@
   times = NULL,
   type = c("cif", "cifdiff", "shr", "link"),
   se.fit = FALSE,
+  marginal = FALSE,
   ...
 )
 }
@@ -27,6 +28,9 @@ the fit (one curve per subject).}
 \item{se.fit}{logical; if \code{TRUE}, adds 95\% delta-method limits \code{lower} and \code{upper} from the robust
 variance: on the linear-predictor scale for \code{"cif"} (so they stay in \verb{[0, 1]}), the log scale for
 \code{"shr"} and the natural scale for \code{"cifdiff"}.}
+
+\item{marginal}{logical; if \code{TRUE} (only for \code{"cif"} and \code{"cifdiff"}), the mean over the rows of
+\code{newdata} (and \code{newdata0}) at each time, as in \code{\link[=predict.rpsurv]{predict.rpsurv()}}.}
 
 \item{...}{unused.}
 }

@@ -51,7 +51,8 @@ with that of \code{cmprsk::crr()}.
 \details{
 The fit is an \code{"rpsurv"} object for the subdistribution "survival" \code{1 - F_k(t)}, so
 \code{\link[=coef]{coef()}}, \code{\link[=vcov]{vcov()}} (robust), \code{\link[=confint]{confint()}}, \code{\link[=summary]{summary()}}, \code{\link[=nlecurve]{nlecurve()}} and \code{\link[=tvecurve]{tvecurve()}} apply as
-usual. Its log-likelihood is a weighted pseudo-likelihood: \code{\link[=AIC]{AIC()}} and \code{\link[=BIC]{BIC()}} compare models of
+usual. Residuals and the diagnostic plots of \code{\link[=rpsurv]{rpsurv()}} fits are not defined for it: compare the
+mean predicted CIF, \code{predict(fit, marginal = TRUE)}, with the Aalen-Johansen estimate. Its log-likelihood is a weighted pseudo-likelihood: \code{\link[=AIC]{AIC()}} and \code{\link[=BIC]{BIC()}} compare models of
 the same cause on the same data only. The naive (model-based) variance is kept in \code{naive.vcov}.
 }
 \examples{
