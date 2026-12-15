@@ -1,3 +1,9 @@
+# rpsurv 0.9.3
+
+* New `quantile()` method: the time by which a given proportion of subjects has had the event, for each row of `newdata` (`probs = 0.5` gives the median survival time). The linear predictor is a restricted cubic spline in log time, so each quantile is the root of a cubic equation between two knots, or of a linear one in a tail, solved exactly rather than by a numerical search (Bungey et al., 2025, PharmacoEconomics, for proportional-hazards models). Time-varying effects are splines in log time too, so the same solution holds with `tve`, as well as with `nle` and on the three scales. Quantiles agree with `flexsurv::flexsurvspline()` (to 1e-4, its numerical tolerance) and with a root search on `predict()` (to 1e-8).
+* New `simulate()` method: event times drawn from the fitted model by inverting the fitted survival at uniform values, `nsim` per row of `newdata`, with `seed` as in `stats::simulate()`. Simulated data reproduce the fitted survival curves, with time-varying and non-linear effects. 1,000 times take about 0.02 seconds, against about 8 seconds for a root search on `predict()`.
+* Both methods warn when the fitted survival increases over part of follow-up, and then return the first time at which survival reaches the requested value. Both stop for `rpcr()` fits.
+
 # rpsurv 0.9.2
 
 * `predict()` gains `type = "rmst"`: the restricted mean survival time of each row of `newdata` up to each value of `times`, with a delta-method 95% interval, and its mean over the rows with `marginal = TRUE`. Previously only differences were available, from `rmstdiff()`. Estimates and intervals agree with `rstpm2::predict(type = "rmst")`. `rmstdiff()` is unchanged.
