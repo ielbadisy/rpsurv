@@ -456,3 +456,10 @@ test_that("marginal rmst is the mean over rows with the averaged-gradient SE", {
                tolerance = 1e-4)
   expect_error(predict(fit, nd, type = "rmst"), "requires `times`")
 })
+
+test_that("Surv() is re-exported, so a bare Surv() works without attaching survival", {
+  expect_identical(rpsurv::Surv, survival::Surv)
+  d <- data.frame(time = c(5, 8, 12, 20, 25, 30, 41, 50), status = c(1, 1, 0, 1, 1, 0, 1, 1))
+  fit <- eval(quote(rpsurv(Surv(time, status) ~ 1, d, df = 1)), list(d = d), asNamespace("rpsurv"))
+  expect_s3_class(fit, "rpsurv")
+})

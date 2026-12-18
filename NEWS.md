@@ -1,3 +1,7 @@
+# rpsurv 0.9.4
+
+* `Surv()` is re-exported from 'survival', so `library(rpsurv)` alone is enough to write `rpsurv(Surv(time, status) ~ x, data)`. Previously a bare `Surv()` in the formula failed unless 'survival' was attached.
+
 # rpsurv 0.9.3
 
 * New `quantile()` method: the time by which a given proportion of subjects has had the event, for each row of `newdata` (`probs = 0.5` gives the median survival time). The linear predictor is a restricted cubic spline in log time, so each quantile is the root of a cubic equation between two knots, or of a linear one in a tail, solved exactly rather than by a numerical search (Bungey et al., 2025, PharmacoEconomics, for proportional-hazards models). Time-varying effects are splines in log time too, so the same solution holds with `tve`, as well as with `nle` and on the three scales. Quantiles agree with `flexsurv::flexsurvspline()` (to 1e-4, its numerical tolerance) and with a root search on `predict()` (to 1e-8).
