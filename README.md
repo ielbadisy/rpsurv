@@ -1,7 +1,7 @@
 
 <!-- README.md is generated from README.Rmd. Please edit that file -->
 
-# rpsurv
+# rpsurv <img src="man/figures/logo.png" align="right" height="139" alt="rpsurv hex logo: a willow branch" />
 
 <!-- badges: start -->
 
