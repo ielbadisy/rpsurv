@@ -1,3 +1,7 @@
+# rpsurv 0.9.5
+
+* Marginal predictions and `rmstdiff()` are faster on many rows: the design is built for blocks of rows instead of one row at a time. Estimates and intervals are unchanged.
+
 # rpsurv 0.9.4
 
 * `Surv()` is re-exported from 'survival', so `library(rpsurv)` alone is enough to write `rpsurv(Surv(time, status) ~ x, data)`. Previously a bare `Surv()` in the formula failed unless 'survival' was attached.
